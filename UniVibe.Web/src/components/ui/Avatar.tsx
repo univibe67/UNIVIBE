@@ -26,9 +26,10 @@ interface AvatarProps {
   name?: string;
   src?: string | null;
   className?: string;
+  onClick?: () => void;
 }
 
-export default function Avatar({ name, src, className = "size-10 text-sm" }: AvatarProps) {
+export default function Avatar({ name, src, className = "size-10 text-sm", onClick }: AvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (src && failedSrc !== src) {
@@ -37,6 +38,7 @@ export default function Avatar({ name, src, className = "size-10 text-sm" }: Ava
         src={src}
         alt={name ?? ""}
         onError={() => setFailedSrc(src)}
+        onClick={onClick}
         className={`shrink-0 rounded-full object-cover ${className}`}
       />
     );
@@ -44,6 +46,7 @@ export default function Avatar({ name, src, className = "size-10 text-sm" }: Ava
 
   return (
     <span
+      onClick={onClick}
       className={`grid shrink-0 place-items-center rounded-full font-semibold ${tintFor(name ?? "")} ${className}`}
       aria-hidden="true"
       translate="no"
