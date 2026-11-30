@@ -22,6 +22,7 @@ import Alert from "./ui/Alert";
 import Avatar from "./ui/Avatar";
 import Button from "./ui/Button";
 import { controlClass } from "./ui/fieldStyles";
+import UserPublicProfileModal from "./UserPublicProfileModal";
 
 interface EventCommentsChatProps {
   eventId: string;
@@ -85,6 +86,7 @@ export default function EventCommentsChat({
   const [content, setContent] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
   const connectionRef = useRef<HubConnection | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -369,10 +371,20 @@ export default function EventCommentsChat({
 
             return (
               <div key={msg.id} className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
-                <Avatar name={msg.senderName} src={msg.senderProfileImage} className="size-8 text-[11px]" />
+                <Avatar
+                  name={msg.senderName}
+                  src={msg.senderProfileImage}
+                  className={`size-8 text-[11px]${msg.userId ? " cursor-pointer transition-opacity hover:opacity-85" : ""}`}
+                  onClick={msg.userId ? () => setSelectedUserId(msg.userId) : undefined}
+                />
                 <div className={`flex max-w-[78%] min-w-0 flex-col ${isMe ? "items-end" : "items-start"}`}>
                   <div className={`mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 ${isMe ? "justify-end" : ""}`}>
-                    <span className="text-xs font-semibold text-ink-800">{msg.senderName}</span>
+                    <span
+                      onClick={msg.userId ? () => setSelectedUserId(msg.userId) : undefined}
+                      className={`text-xs font-semibold text-ink-800${msg.userId ? " cursor-pointer hover:underline" : ""}`}
+                    >
+                      {msg.senderName}
+                    </span>
                     {isOrganizer && (
                       <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-brand-800">
                         {t("Event_BadgeOrganizer")}
@@ -429,6 +441,11 @@ export default function EventCommentsChat({
           {t("Event_ChatJoinRequired")}
         </p>
       )}
+      <UserPublicProfileModal
+        userId={selectedUserId}
+        eventId={eventId}
+        onClose={() => setSelectedUserId(null)}
+      />
     </div>
   );
 }

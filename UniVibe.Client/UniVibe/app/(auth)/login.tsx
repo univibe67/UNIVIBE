@@ -1,198 +1,287 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  ImageBackground,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../../services/api";
+import { Ionicons } from "@expo/vector-icons";
+import { router, type Href } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import FeedbackModal from "../../components/FeedbackModal";
+import AuthShell from "../../components/auth/AuthShell";
+import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
+import { Field, Input } from "../../components/ui/Field";
+import PasswordInput from "../../components/ui/PasswordInput";
+import { Colors, Fonts } from "../../constants/theme";
+import { authService } from "../../services/authService";
+import { getErrorMessage } from "../../services/errorMessage";
+import { tokenService } from "../../services/tokenService";
 import { useAuthStore } from "../../store/useAuthStore";
+import { normalizeRole } from "../../utils/userRole";
+
+const REMEMBERED_EMAIL_KEY = "univibe_remembered_email";
+
+async function getRememberedEmail(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(REMEMBERED_EMAIL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+async function setRememberedEmail(email: string | null): Promise<void> {
+  try {
+    if (email) await SecureStore.setItemAsync(REMEMBERED_EMAIL_KEY, email);
+    else await SecureStore.deleteItemAsync(REMEMBERED_EMAIL_KEY);
+  } catch {
+    // Ignore storage failures
+  }
+}
 
 export default function LoginScreen() {
-  const router = useRouter();
+  const { t } = useTranslation();
   const login = useAuthStore((state) => state.login);
+  const loadProfile = useAuthStore((state) => state.loadProfile);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  useEffect(() => {
+    getRememberedEmail().then((saved) => {
+      if (saved) {
+        setEmail(saved);
+        setRememberMe(true);
+      }
+    });
+  }, []);
 
   const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert("Eksik Bilgi", "Lütfen e-posta ve şifrenizi girin.");
+    setError("");
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setError(t("Login_Error_FieldsRequired"));
       return;
     }
 
-    setLoading(true);
+    setIsLoading(true);
+    await setRememberedEmail(rememberMe ? cleanEmail : null);
 
     try {
-      const loginData = await api.post("/Auth/login", {
-        email: email.trim(),
-        password: password.trim(),
+      const response = await authService.login({
+        email: cleanEmail,
+        password,
       });
 
-      const token = loginData.token || loginData.Token || loginData.accessToken;
-      const refreshToken = loginData.refreshToken || loginData.RefreshToken;
-      const firstName = loginData.firstName || loginData.FirstName;
-      const lastName = loginData.lastName || loginData.LastName;
+      const token = response?.token || response?.accessToken;
+      const refreshToken = response?.refreshToken;
+      if (!token) throw new Error(t("Login_Error_NoToken"));
 
-      if (!token || typeof token !== "string") {
-        throw new Error("Sunucudan geçerli bir token alınamadı.");
-      }
-      await login(token, refreshToken, firstName, lastName);
-      router.replace("/(tabs)");
-    } catch (error: any) {
-      const errorMessage = Array.isArray(error)
-        ? error[0]
-        : typeof error === "string"
-          ? error
-          : "Giriş yapılamadı.";
+      const roleFromBackend = response?.role;
+      const userRole =
+        (await tokenService.getRole(token)) ||
+        (roleFromBackend !== undefined ? normalizeRole(roleFromBackend) : null);
 
-      Alert.alert("Giriş Başarısız", errorMessage);
+      if (!userRole) throw new Error(t("Login_Error_NoRole"));
+
+      await login(
+        token,
+        refreshToken,
+        response?.firstName ?? null,
+        response?.lastName ?? null,
+        userRole,
+      );
+      void loadProfile();
+      router.replace((userRole === "Admin" ? "/(admin)" : "/(tabs)") as Href);
+    } catch (err) {
+      setError(getErrorMessage(err) || t("Login_Error_Default"));
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   return (
-    <ImageBackground
-      source={require("../../assets/images/login-bg.jpg")}
-      style={styles.background}
-      resizeMode="cover"
-    >
-      <View style={styles.overlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.container}
+    <AuthShell
+      title={t("Login_Eyebrow")}
+      description={t("UI_LoginDescription")}
+      footer={
+        <Pressable
+          onPress={() => setFeedbackOpen(true)}
+          style={({ pressed }) => [
+            styles.feedbackTrigger,
+            pressed && styles.pressed,
+          ]}
         >
-          <SafeAreaView style={styles.formContainer}>
-            <Text style={styles.title}>UniVibe</Text>
-            <Text style={styles.subtitle}>Kampüsün Nabzını Yakala</Text>
+          <Ionicons
+            name="chatbox-ellipses-outline"
+            size={15}
+            color={Colors.ink[500]}
+          />
+          <Text style={styles.feedbackText}>{t("Student_FeedbackButton")}</Text>
+        </Pressable>
+      }
+    >
+      <View style={styles.form}>
+        {error ? <Alert>{error}</Alert> : null}
 
-            <View style={styles.inputContainer}>
-              <Text style={styles.label}>E-Posta</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="ornek@beun.edu.tr"
-                placeholderTextColor="#9CA3AF"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
+        <Field label={t("Login_Email")}>
+          <Input
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="ad.soyad@universite.edu.tr"
+          />
+        </Field>
 
-            <View style={styles.inputContainer}>
-              <Text style={styles.label}>Şifre</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="********"
-                placeholderTextColor="#9CA3AF"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-            </View>
+        <Field label={t("Login_Password")}>
+          <PasswordInput
+            autoComplete="current-password"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="••••••••"
+          />
+        </Field>
 
-            <TouchableOpacity
-              style={[styles.loginButton, loading && { opacity: 0.7 }]}
-              onPress={handleLogin}
-              disabled={loading}
+        <View style={styles.optionsRow}>
+          <Pressable
+            onPress={() => setRememberMe((prev) => !prev)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: rememberMe }}
+            style={styles.rememberRow}
+          >
+            <View
+              style={[
+                styles.checkbox,
+                rememberMe && styles.checkboxChecked,
+              ]}
             >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.loginButtonText}>Giriş Yap</Text>
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.registerContainer}>
-              <Text style={styles.registerText}>Hesabın yok mu? </Text>
-              <TouchableOpacity onPress={() => router.push("/(auth)/register")}>
-                <Text style={styles.registerLink}>Hemen Kayıt Ol</Text>
-              </TouchableOpacity>
+              {rememberMe ? (
+                <Ionicons name="checkmark" size={12} color={Colors.white} />
+              ) : null}
             </View>
-          </SafeAreaView>
-        </KeyboardAvoidingView>
+            <Text style={styles.rememberLabel}>{t("UI_RememberMe")}</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push("/(auth)/forgot-password")}
+            hitSlop={6}
+          >
+            <Text style={styles.forgotLink}>{t("Login_ForgotPassword")}</Text>
+          </Pressable>
+        </View>
+
+        <Button
+          size="lg"
+          fullWidth
+          loading={isLoading}
+          onPress={handleLogin}
+        >
+          {isLoading ? t("Login_Loading") : t("Login_Button")}
+        </Button>
       </View>
-    </ImageBackground>
+
+      <View style={styles.registerRow}>
+        <Text style={styles.registerPrompt}>{t("Login_NoAccount")} </Text>
+        <Pressable onPress={() => router.push("/(auth)/register")} hitSlop={6}>
+          <Text style={styles.registerLink}>{t("Login_RegisterLink")}</Text>
+        </Pressable>
+      </View>
+
+      <Text style={styles.legal}>{t("Auth_Legal")}</Text>
+
+      <FeedbackModal
+        guest
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
+  form: {
+    gap: 16,
   },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-  },
-  container: {
-    flex: 1,
-  },
-  formContainer: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-  title: {
-    fontSize: 44,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    textAlign: "center",
-    marginBottom: 8,
-    textShadowColor: "rgba(0, 0, 0, 0.3)",
-    textShadowOffset: { width: 1, height: 2 },
-    textShadowRadius: 4,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: "#E5E7EB",
-    textAlign: "center",
-    marginBottom: 40,
-  },
-  inputContainer: { marginBottom: 20 },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#F3F4F6",
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  input: {
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: "#1F2937",
-  },
-  loginButton: {
-    backgroundColor: "#3B82F6",
-    borderRadius: 12,
-    paddingVertical: 16,
+  optionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    marginTop: 10,
-    shadowColor: "#3B82F6",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    justifyContent: "space-between",
+    gap: 12,
   },
-  loginButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "bold" },
-  registerContainer: {
+  rememberRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 36,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: Colors.ink[300],
+    backgroundColor: Colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: Colors.brand[600],
+    borderColor: Colors.brand[600],
+  },
+  rememberLabel: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    color: Colors.ink[600],
+  },
+  forgotLink: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Colors.brand[700],
+  },
+  registerRow: {
     flexDirection: "row",
     justifyContent: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
     marginTop: 24,
   },
-  registerText: { color: "#E5E7EB", fontSize: 14 },
-  registerLink: { color: "#60A5FA", fontSize: 14, fontWeight: "bold" },
+  registerPrompt: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.ink[500],
+  },
+  registerLink: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 14,
+    fontWeight: "600",
+    color: Colors.brand[700],
+  },
+  legal: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 18,
+    color: Colors.ink[500],
+    textAlign: "center",
+    marginTop: 20,
+  },
+  feedbackTrigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  feedbackText: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 13,
+    color: Colors.ink[500],
+  },
+  pressed: {
+    opacity: 0.7,
+  },
 });
