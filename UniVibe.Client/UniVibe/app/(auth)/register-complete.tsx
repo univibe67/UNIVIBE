@@ -1,388 +1,640 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StatusBar,
+  Pressable,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../../services/api";
+import { SelectionModal } from "../../components/SelectionModal";
+import AuthShell from "../../components/auth/AuthShell";
+import PasswordRules from "../../components/auth/PasswordRules";
+import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
+import { Field, Input } from "../../components/ui/Field";
+import PasswordInput from "../../components/ui/PasswordInput";
+import { Colors, Fonts, Radii, Shadows } from "../../constants/theme";
+import { useRegistrationData } from "../../hooks/useRegistrationData";
+import { authService } from "../../services/authService";
+import { getErrorMessage } from "../../services/errorMessage";
 import { useAuthStore } from "../../store/useAuthStore";
+import type { ModalType } from "../../types/auth.types";
+import {
+  REGISTER_PASSWORD_RULES,
+  meetsPasswordRules,
+} from "../../utils/password";
 
-const GRADES = [
-  { id: 0, name: "Hazırlık" },
-  { id: 1, name: "1. Sınıf" },
-  { id: 2, name: "2. Sınıf" },
-  { id: 3, name: "3. Sınıf" },
-  { id: 4, name: "4. Sınıf" },
-  { id: 5, name: "5. Sınıf" },
-  { id: 6, name: "6. Sınıf" },
-  { id: 7, name: "Mezun" },
-];
+const EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
+
+type ValidatableField =
+  | "department"
+  | "firstName"
+  | "lastName"
+  | "username"
+  | "password";
+
+interface PickerFieldProps {
+  label: string;
+  value?: string;
+  placeholder: string;
+  disabled?: boolean;
+  locked?: boolean;
+  required?: boolean;
+  error?: string;
+  onPress: () => void;
+}
+
+function PickerField({
+  label,
+  value,
+  placeholder,
+  disabled,
+  locked,
+  required,
+  error,
+  onPress,
+}: PickerFieldProps) {
+  return (
+    <View style={styles.pickerWrap}>
+      <Text style={styles.pickerLabel}>
+        {label}
+        {required ? <Text style={styles.required}> *</Text> : null}
+      </Text>
+      <Pressable
+        disabled={disabled}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value ?? placeholder}`}
+        style={({ pressed }) => [
+          styles.pickerControl,
+          disabled && styles.pickerDisabled,
+          Boolean(error) && styles.pickerError,
+          pressed && !disabled && styles.pickerPressed,
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.pickerValue, !value && styles.pickerPlaceholder]}
+        >
+          {value ?? placeholder}
+        </Text>
+        <Ionicons
+          name={locked ? "lock-closed-outline" : "chevron-down"}
+          size={16}
+          color={Colors.ink[400]}
+        />
+      </Pressable>
+      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+    </View>
+  );
+}
 
 export default function RegisterCompleteScreen() {
-  const router = useRouter();
-  const { token } = useLocalSearchParams<{ token: string }>();
-  const loginAction = useAuthStore((state) => state.login);
+  const { t } = useTranslation();
+  const params = useLocalSearchParams<{ token?: string }>();
+  const token = typeof params.token === "string" ? params.token : "";
+
+  const login = useAuthStore((state) => state.login);
+  const loadProfile = useAuthStore((state) => state.loadProfile);
+
+  const [isTokenValid, setIsTokenValid] = useState<boolean | null>(null);
+  const [tokenErrorMessage, setTokenErrorMessage] = useState("");
+
+  const [isUniLocked, setIsUniLocked] = useState(false);
+  const [isFacLocked, setIsFacLocked] = useState(false);
+  const [isTeacher, setIsTeacher] = useState(false);
 
   const [username, setUsername] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [password, setPassword] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [title, setTitle] = useState("");
 
-  const [universities, setUniversities] = useState<any[]>([]);
-  const [faculties, setFaculties] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<ValidatableField, string>>
+  >({});
 
-  const [selectedUni, setSelectedUni] = useState<any>(null);
-  const [selectedFac, setSelectedFac] = useState<any>(null);
-  const [selectedDep, setSelectedDep] = useState<any>(null);
-
-  const [selectedGrade, setSelectedGrade] = useState<any>(null);
-
-  const [modalVisible, setModalVisible] = useState(false);
-  const [modalType, setModalType] = useState<
-    "grade" | "uni" | "fac" | "dep" | null
-  >(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const {
+    selectedUni,
+    selectedFac,
+    selectedDep,
+    grade,
+    modalType,
+    isModalOpen,
+    setSelectedUni,
+    setSelectedFac,
+    setModalType,
+    setIsModalOpen,
+    getModalData,
+    handleSelectModalItem,
+  } = useRegistrationData(t);
 
   useEffect(() => {
-    const init = async () => {
-      try {
-        await api.get(`/Auth/verify-token?token=${token}`);
+    let isMounted = true;
 
-        const res: any = await api.get("/University");
-        setUniversities(res.data || res);
+    const fetchRegistrationDetails = async () => {
+      if (!token) {
+        setIsTokenValid(false);
+        setTokenErrorMessage(t("RegComplete_InvalidLinkMessage"));
+        return;
+      }
+
+      try {
+        const details = await authService.getRegistrationDetails(token);
+        if (!isMounted) return;
+
+        setIsTokenValid(true);
+
+        const roleVal = (
+          details?.role ||
+          details?.userType ||
+          ""
+        ).toLowerCase();
+        const teacherCheck =
+          details?.isTeacher === true ||
+          roleVal === "teacher" ||
+          roleVal === "instructor" ||
+          roleVal === "academic" ||
+          roleVal === "ogretmen";
+        setIsTeacher(teacherCheck);
+
+        if (details?.universityId && details.universityId !== EMPTY_GUID) {
+          setSelectedUni({
+            id: details.universityId,
+            name: details.universityName || "",
+          });
+          setIsUniLocked(true);
+        }
+
+        if (details?.facultyId && details.facultyId !== EMPTY_GUID) {
+          setSelectedFac({
+            id: details.facultyId,
+            name: details.facultyName || "",
+          });
+          setIsFacLocked(true);
+        }
       } catch (err: any) {
-        router.replace("/(auth)/register");
+        if (!isMounted) return;
+        setIsTokenValid(false);
+        if (err?.response?.status === 429) {
+          setTokenErrorMessage(t("Error_TooManyRequests"));
+        } else {
+          setTokenErrorMessage(t("RegComplete_InvalidLinkMessage"));
+        }
       }
     };
-    if (token) {
-      init();
-    }
-  }, [token]);
 
-  useEffect(() => {
-    if (selectedUni) {
-      api
-        .get(`/University/${selectedUni.id}/faculties`)
-        .then((res: any) => {
-          setFaculties(res.data || res);
-        })
-        .catch((err: any) => {
-          setFaculties([]);
-        });
-    } else {
-      setFaculties([]);
-      setSelectedFac(null);
-      setSelectedDep(null);
-    }
-  }, [selectedUni]);
+    void fetchRegistrationDetails();
 
-  useEffect(() => {
-    if (selectedFac) {
-      api
-        .get(`/University/faculties/${selectedFac.id}/departments`)
-        .then((res: any) => {
-          setDepartments(res.data || res);
-        })
-        .catch((err: any) => {
-          setDepartments([]);
-        });
-    } else {
-      setDepartments([]);
-      setSelectedDep(null);
-    }
-  }, [selectedFac]);
+    return () => {
+      isMounted = false;
+    };
+  }, [token, setSelectedFac, setSelectedUni, t]);
 
-  const handleCompleteRegistration = async () => {
-    if (!username || !selectedDep || !phoneNumber || selectedGrade === null) {
-      Alert.alert("Eksik", "Lütfen tüm alanları doldurun.");
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      const response: any = await api.post("/Auth/complete-registration", {
-        token,
-        username,
-        password,
-        firstName,
-        lastName,
-        phoneNumber: phoneNumber.trim(),
-        departmentId: selectedDep.id,
-        grade: selectedGrade.id,
-      });
-
-      const accessToken = response.token || response.data?.token;
-      const refreshToken = response.refreshToken || response.data?.refreshToken;
-
-      if (accessToken) {
-        loginAction(accessToken, refreshToken, firstName, lastName);
-      }
-
-      router.replace("/(tabs)");
-    } catch (e: any) {
-      const errorMessage =
-        e.response?.data?.message || e.response?.data || e.message;
-      Alert.alert(
-        "Hata",
-        typeof errorMessage === "string"
-          ? errorMessage
-          : "Kayıt tamamlanamadı. Lütfen tekrar deneyin.",
-      );
-    } finally {
-      setIsSubmitting(false);
+  const clearFieldError = (field: ValidatableField) => {
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     }
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.container}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.title}>Kaydı Tamamla</Text>
+  const openSelection = (type: Exclude<ModalType, null>) => {
+    setModalType(type);
+    setIsModalOpen(true);
+  };
 
-          <View style={styles.card}>
-            <TextInput
-              style={styles.input}
-              placeholder="Ad"
+  const modalTitle = (() => {
+    switch (modalType) {
+      case "uni":
+        return t("RegComplete_SelectUni");
+      case "fac":
+        return t("RegComplete_SelectFac");
+      case "dep":
+        return t("RegComplete_SelectDep");
+      case "grade":
+        return t("RegComplete_SelectGrade");
+      default:
+        return "";
+    }
+  })();
+
+  const selectedModalId = (() => {
+    switch (modalType) {
+      case "uni":
+        return selectedUni?.id;
+      case "fac":
+        return selectedFac?.id;
+      case "dep":
+        return selectedDep?.id;
+      case "grade":
+        return grade?.id;
+      default:
+        return null;
+    }
+  })();
+
+  const handleComplete = async () => {
+    const cleanFirstName = firstName.trim();
+    const cleanLastName = lastName.trim();
+    const cleanUsername = username.trim();
+
+    const errors: Partial<Record<ValidatableField, string>> = {};
+    const fieldOrder: ValidatableField[] = [
+      "department",
+      "firstName",
+      "lastName",
+      "username",
+      "password",
+    ];
+
+    if (!selectedDep) errors.department = t("RegComplete_ErrorValidation");
+    if (!cleanFirstName) errors.firstName = t("RegComplete_ErrorValidation");
+    if (!cleanLastName) errors.lastName = t("RegComplete_ErrorValidation");
+    if (!cleanUsername) errors.username = t("RegComplete_ErrorValidation");
+
+    if (!password) {
+      errors.password = t("RegComplete_ErrorValidation");
+    } else if (!meetsPasswordRules(password, REGISTER_PASSWORD_RULES)) {
+      errors.password = t("UI_PasswordRulesUnmet");
+    }
+
+    const firstInvalidField = fieldOrder.find((key) => Boolean(errors[key]));
+    if (firstInvalidField) {
+      setFieldErrors(errors);
+      setErrorMessage(
+        errors[firstInvalidField] || t("RegComplete_ErrorValidation"),
+      );
+      return;
+    }
+
+    setFieldErrors({});
+    setErrorMessage("");
+    setIsLoading(true);
+
+    try {
+      const response = await authService.completeRegistration({
+        token,
+        username: cleanUsername,
+        password,
+        firstName: cleanFirstName,
+        lastName: cleanLastName,
+        phoneNumber: phoneNumber.trim(),
+        departmentId: String(selectedDep?.id || ""),
+        grade: grade ? Number(grade.id) : null,
+        title: isTeacher ? title.trim() || null : null,
+      });
+
+      const accessToken = response?.token || response?.accessToken;
+      const refreshToken = response?.refreshToken;
+
+      if (accessToken) {
+        await login(
+          accessToken,
+          refreshToken,
+          cleanFirstName,
+          cleanLastName,
+          response?.role,
+        );
+        void loadProfile();
+        router.replace("/(tabs)");
+      } else {
+        router.replace("/(auth)/login");
+      }
+    } catch (err) {
+      const finalMessage = getErrorMessage(err)
+        .split(" • ")
+        .map((part) => {
+          const key = part.trim();
+          const translated = t(key);
+          return translated !== key ? translated : key;
+        })
+        .join(" • ");
+      setErrorMessage(finalMessage || t("RegComplete_DefaultError"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isTokenValid === null) {
+    return (
+      <AuthShell>
+        <View style={styles.stateBox}>
+          <ActivityIndicator size="large" color={Colors.brand[600]} />
+          <Text style={styles.stateDesc}>{t("RegComplete_Checking")}</Text>
+        </View>
+      </AuthShell>
+    );
+  }
+
+  if (isTokenValid === false) {
+    return (
+      <AuthShell>
+        <View style={styles.stateBox}>
+          <View style={styles.invalidIcon}>
+            <Ionicons
+              name="shield-outline"
+              size={28}
+              color={Colors.coral[600]}
+            />
+          </View>
+          <Text style={styles.stateTitle}>
+            {t("RegComplete_InvalidLinkTitle")}
+          </Text>
+          <Text style={styles.stateDesc}>{tokenErrorMessage}</Text>
+          <Button
+            size="lg"
+            fullWidth
+            style={styles.stateButton}
+            onPress={() => router.replace("/(auth)/login")}
+          >
+            {t("RegComplete_BackToLogin")}
+          </Button>
+        </View>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      wide
+      title={t("RegComplete_Title")}
+      description={t("RegComplete_Desc")}
+      backTo={{
+        label: t("RegComplete_Back"),
+        onPress: () => router.replace("/(auth)/login"),
+      }}
+    >
+      <View style={styles.form}>
+        {errorMessage ? <Alert>{errorMessage}</Alert> : null}
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>{t("RegComplete_EduInfo")}</Text>
+
+          <PickerField
+            label={t("Student_University")}
+            value={selectedUni?.name}
+            placeholder={t("RegComplete_SelectUni")}
+            disabled={isUniLocked}
+            locked={isUniLocked}
+            required
+            onPress={() => openSelection("uni")}
+          />
+
+          <PickerField
+            label={t("Student_Faculty")}
+            value={selectedFac?.name}
+            placeholder={t("RegComplete_SelectFac")}
+            disabled={!selectedUni || isFacLocked}
+            locked={isFacLocked}
+            required
+            onPress={() => openSelection("fac")}
+          />
+
+          <PickerField
+            label={t("Student_Department")}
+            value={selectedDep?.name}
+            placeholder={t("RegComplete_SelectDep")}
+            disabled={!selectedFac}
+            required
+            error={fieldErrors.department}
+            onPress={() => openSelection("dep")}
+          />
+
+          {isTeacher ? (
+            <Field label={t("RegComplete_AcademicTitle")}>
+              <Input
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t("RegComplete_AcademicTitlePlaceholder")}
+              />
+            </Field>
+          ) : (
+            <PickerField
+              label={t("UI_Grade")}
+              value={grade?.name}
+              placeholder={t("RegComplete_SelectGrade")}
+              onPress={() => openSelection("grade")}
+            />
+          )}
+        </View>
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>{t("RegComplete_BasicInfo")}</Text>
+
+          <Field
+            label={t("RegComplete_FirstName")}
+            required
+            error={fieldErrors.firstName}
+          >
+            <Input
+              invalid={Boolean(fieldErrors.firstName)}
               value={firstName}
-              onChangeText={setFirstName}
+              onChangeText={(text) => {
+                setFirstName(text);
+                clearFieldError("firstName");
+              }}
+              placeholder={t("RegComplete_FirstNamePlaceholder")}
             />
-            <TextInput
-              style={styles.input}
-              placeholder="Soyad"
+          </Field>
+
+          <Field
+            label={t("RegComplete_LastName")}
+            required
+            error={fieldErrors.lastName}
+          >
+            <Input
+              invalid={Boolean(fieldErrors.lastName)}
               value={lastName}
-              onChangeText={setLastName}
+              onChangeText={(text) => {
+                setLastName(text);
+                clearFieldError("lastName");
+              }}
+              placeholder={t("RegComplete_LastNamePlaceholder")}
             />
-            <TextInput
-              style={styles.input}
-              placeholder="Kullanıcı Adı"
-              value={username}
-              onChangeText={setUsername}
+          </Field>
+
+          <Field
+            label={t("RegComplete_Username")}
+            required
+            error={fieldErrors.username}
+          >
+            <Input
               autoCapitalize="none"
+              autoCorrect={false}
+              invalid={Boolean(fieldErrors.username)}
+              value={username}
+              onChangeText={(text) => {
+                setUsername(text);
+                clearFieldError("username");
+              }}
+              placeholder="kullanici_adi"
             />
-            <TextInput
-              style={styles.input}
-              placeholder="Şifre"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Telefon Numarası"
+          </Field>
+
+          <Field label={t("RegComplete_Phone")}>
+            <Input
+              keyboardType="phone-pad"
               value={phoneNumber}
               onChangeText={setPhoneNumber}
-              keyboardType="phone-pad"
+              placeholder="5XX XXX XX XX"
             />
-          </View>
+          </Field>
 
-          <Text style={styles.sectionTitle}>Eğitim Bilgileri</Text>
-          <View style={styles.card}>
-            <TouchableOpacity
-              style={styles.dropdown}
-              onPress={() => {
-                setModalType("uni");
-                setModalVisible(true);
-              }}
+          <View>
+            <Field
+              label={t("RegComplete_Password")}
+              required
+              error={fieldErrors.password}
             >
-              <Text style={styles.dropdownText}>
-                {selectedUni ? selectedUni.name : "Üniversite Seç"}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.dropdown, !selectedUni && { opacity: 0.5 }]}
-              onPress={() =>
-                selectedUni && (setModalType("fac"), setModalVisible(true))
-              }
-            >
-              <Text style={styles.dropdownText}>
-                {selectedFac ? selectedFac.name : "Fakülte Seç"}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.dropdown, !selectedFac && { opacity: 0.5 }]}
-              onPress={() =>
-                selectedFac && (setModalType("dep"), setModalVisible(true))
-              }
-            >
-              <Text style={styles.dropdownText}>
-                {selectedDep ? selectedDep.name : "Bölüm Seç"}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.dropdown}
-              onPress={() => {
-                setModalType("grade");
-                setModalVisible(true);
-              }}
-            >
-              <Text style={styles.dropdownText}>
-                {selectedGrade ? selectedGrade.name : "Sınıf Seç"}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            style={styles.submitButton}
-            onPress={handleCompleteRegistration}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#FFF" />
-            ) : (
-              <Text style={styles.submitText}>Kaydı Tamamla</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <Modal visible={modalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Seçim Yap</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={24} />
-              </TouchableOpacity>
-            </View>
-            <FlatList
-              data={
-                modalType === "grade"
-                  ? GRADES
-                  : modalType === "uni"
-                    ? universities
-                    : modalType === "fac"
-                      ? faculties
-                      : departments
-              }
-              keyExtractor={(item, index) =>
-                item.id?.toString() || index.toString()
-              }
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.item}
-                  onPress={() => {
-                    if (modalType === "grade") {
-                      setSelectedGrade(item);
-                    } else if (modalType === "uni") {
-                      setSelectedUni(item);
-                      setSelectedFac(null);
-                      setSelectedDep(null);
-                    } else if (modalType === "fac") {
-                      setSelectedFac(item);
-                      setSelectedDep(null);
-                    } else setSelectedDep(item);
-                    setModalVisible(false);
-                  }}
-                >
-                  <Text style={styles.itemText}>{item.name}</Text>
-                </TouchableOpacity>
-              )}
+              <PasswordInput
+                invalid={Boolean(fieldErrors.password)}
+                value={password}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  clearFieldError("password");
+                }}
+                placeholder={t("RegComplete_PasswordPlaceholder")}
+              />
+            </Field>
+            <PasswordRules
+              password={password}
+              rules={REGISTER_PASSWORD_RULES}
             />
           </View>
         </View>
-      </Modal>
-    </SafeAreaView>
+
+        <Button
+          size="lg"
+          fullWidth
+          loading={isLoading}
+          onPress={handleComplete}
+        >
+          {isLoading ? t("RegComplete_Loading") : t("RegComplete_SubmitBtn")}
+        </Button>
+      </View>
+
+      <SelectionModal
+        open={isModalOpen}
+        title={modalTitle}
+        items={getModalData()}
+        selectedId={selectedModalId}
+        searchable={modalType !== "grade"}
+        onSelect={(item) => {
+          handleSelectModalItem(item);
+          if (modalType === "dep") {
+            clearFieldError("department");
+          }
+        }}
+        onClose={() => setIsModalOpen(false)}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "#F9FAFB" },
-  container: { flex: 1 },
-  scrollContent: { padding: 20 },
-  title: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: "#111827",
-    textAlign: "center",
-    marginBottom: 20,
+  form: {
+    gap: 16,
   },
-  card: {
-    backgroundColor: "#FFF",
+  sectionCard: {
+    backgroundColor: Colors.white,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    borderColor: Colors.ink[200],
     padding: 16,
-    borderRadius: 16,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
+    gap: 14,
+    ...Shadows.card,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontFamily: Fonts.displayBold,
+    fontSize: 16,
     fontWeight: "700",
-    marginBottom: 12,
-    color: "#374151",
+    color: Colors.ink[900],
   },
-  input: {
-    backgroundColor: "#F3F4F6",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 12,
-    fontSize: 15,
+  pickerWrap: {
+    width: "100%",
   },
-  dropdown: {
-    backgroundColor: "#F3F4F6",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 12,
+  pickerLabel: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Colors.ink[700],
+    marginBottom: 6,
+  },
+  required: {
+    color: Colors.coral[600],
+  },
+  pickerControl: {
+    height: 44,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.ink[200],
+    backgroundColor: Colors.white,
+    paddingHorizontal: 14,
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
+    gap: 8,
+    ...Shadows.card,
   },
-  dropdownText: { fontSize: 15, color: "#374151" },
-  submitButton: {
-    backgroundColor: "#3B82F6",
-    padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginTop: 10,
-    marginBottom: 40,
+  pickerDisabled: {
+    backgroundColor: Colors.ink[100],
   },
-  submitText: { color: "#FFF", fontWeight: "bold", fontSize: 16 },
-  modalOverlay: {
+  pickerError: {
+    borderColor: Colors.coral[500],
+  },
+  pickerPressed: {
+    borderColor: Colors.brand[400],
+  },
+  pickerValue: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "flex-end",
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.ink[900],
   },
-  modalContent: {
-    backgroundColor: "#FFF",
-    height: "50%",
-    padding: 20,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+  pickerPlaceholder: {
+    color: Colors.ink[400],
   },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 20,
+  fieldError: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 12,
+    fontWeight: "500",
+    color: Colors.coral[600],
+    marginTop: 6,
   },
-  modalTitle: { fontSize: 18, fontWeight: "bold" },
-  item: { paddingVertical: 15, borderBottomWidth: 1, borderColor: "#F3F4F6" },
-  itemText: { fontSize: 16, color: "#1F2937" },
+  stateBox: {
+    alignItems: "center",
+    paddingVertical: 20,
+  },
+  invalidIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.coral[50],
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  stateTitle: {
+    fontFamily: Fonts.displayBold,
+    fontSize: 20,
+    fontWeight: "700",
+    color: Colors.ink[900],
+    textAlign: "center",
+  },
+  stateDesc: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.ink[500],
+    textAlign: "center",
+    marginTop: 8,
+  },
+  stateButton: {
+    marginTop: 22,
+  },
 });

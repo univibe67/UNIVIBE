@@ -1,177 +1,486 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView, 
-  ImageBackground, 
-  TouchableOpacity, 
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
   ActivityIndicator,
-  Image
-} from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../../services/api'; 
-import Toast from 'react-native-toast-message';
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+import CancelEventModal from "../../components/CancelEventModal";
+import EventChatModal from "../../components/EventChatModal";
+import EventActions from "../../components/events/EventActions";
+import EventCover from "../../components/events/EventCover";
+import EventFacts from "../../components/events/EventFacts";
+import EventReasons from "../../components/events/EventReasons";
+import EventStatusBadge from "../../components/events/EventStatusBadge";
+import Button from "../../components/ui/Button";
+import EmptyState from "../../components/ui/EmptyState";
+import { Colors, Fonts, Layout, Radii, Shadows } from "../../constants/theme";
+import { getErrorMessage } from "../../services/errorMessage";
+import { eventService } from "../../services/eventService";
+import type { EventItem } from "../../types/event";
+import { cacheEvent, getCachedEvent } from "../../utils/eventCache";
+import { EventStatus, effectiveEventStatus } from "../../utils/eventStatus";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function EventDetailScreen() {
-  const { id } = useLocalSearchParams();
+  const { id: rawId } = useLocalSearchParams<{ id: string | string[] }>();
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
-  
-  const [event, setEvent] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= Layout.tabletBreakpoint;
+  const isWide = width >= 860;
+
+  const isValidEventId = Boolean(id && UUID_REGEX.test(id));
+  const initialCached = isValidEventId ? getCachedEvent(id) : null;
+
+  const [event, setEvent] = useState<EventItem | null>(() => initialCached);
+  const [loading, setLoading] = useState(
+    () => isValidEventId && !initialCached,
+  );
+  const [error, setError] = useState(() =>
+    initialCached || isValidEventId ? "" : t("UI_EventNotFound"),
+  );
+  const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+
+  const fetchEvent = useCallback(async () => {
+    if (!id || !isValidEventId) return;
+    const cached = getCachedEvent(id);
+    try {
+      const data = await eventService.getEventById(id);
+      if (data?.id) {
+        const merged: EventItem = {
+          ...cached,
+          ...data,
+          isJoined: data.isJoined ?? cached?.isJoined,
+          isCreator: data.isCreator ?? cached?.isCreator,
+        };
+        cacheEvent(merged);
+        setEvent(merged);
+        setError("");
+      } else if (!cached) {
+        setError(t("UI_EventNotFound"));
+      }
+    } catch (err) {
+      if (!cached) {
+        setError(getErrorMessage(err));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id, isValidEventId, t]);
 
   useEffect(() => {
-    const fetchEventDetail = async () => {
-      try {
-        const response = await api.get(`/Events/${id}`);
-        setEvent(response.data || response);
-      } catch (error) {
-        Toast.show({
-          type: 'error',
-          text1: 'Hata',
-          text2: 'Etkinlik detayları yüklenemedi.',
-        });
-      } finally {
-        setLoading(false);
-      }
+    if (!id || !isValidEventId) return;
+    let active = true;
+    const cached = getCachedEvent(id);
+    eventService
+      .getEventById(id)
+      .then((data) => {
+        if (!active) return;
+        if (data?.id) {
+          const merged: EventItem = {
+            ...cached,
+            ...data,
+            isJoined: data.isJoined ?? cached?.isJoined,
+            isCreator: data.isCreator ?? cached?.isCreator,
+          };
+          cacheEvent(merged);
+          setEvent(merged);
+          setError("");
+        } else if (!cached) {
+          setError(t("UI_EventNotFound"));
+        }
+      })
+      .catch((err) => {
+        if (active && !cached) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
+  }, [id, isValidEventId, t]);
 
-    if (id) fetchEventDetail();
-  }, [id]);
+  const handleJoin = async () => {
+    if (!id) return;
+    setJoining(true);
+    try {
+      await eventService.joinEvent(id);
+      Toast.show({ type: "success", text1: t("Student_JoinSuccess") });
+      await fetchEvent();
+    } catch (err: any) {
+      if (err?.response?.status === 409) {
+        setEvent((prev) => (prev ? { ...prev, isJoined: true } : prev));
+        Toast.show({
+          type: "success",
+          text1: t("Student_AlreadyJoinedNotice"),
+        });
+      } else {
+        Toast.show({
+          type: "error",
+          text1: getErrorMessage(err) || t("Student_JoinError"),
+        });
+      }
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    if (!id) return;
+    setLeaving(true);
+    try {
+      await eventService.leaveEvent(id);
+      setEvent((prev) => (prev ? { ...prev, isJoined: false } : prev));
+      Toast.show({ type: "success", text1: t("Student_LeaveSuccess") });
+      await fetchEvent();
+    } catch (err) {
+      Toast.show({
+        type: "error",
+        text1: getErrorMessage(err) || t("Student_LeaveError"),
+      });
+    } finally {
+      setLeaving(false);
+    }
+  };
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#3B82F6" />
-      </View>
+      <SafeAreaView style={styles.centerState}>
+        <ActivityIndicator size="large" color={Colors.brand[600]} />
+        <Text style={styles.loadingText}>{t("Admin_LoadingDetails")}</Text>
+      </SafeAreaView>
     );
   }
 
-  if (!event) {
+  if (error || !event) {
     return (
-      <View style={styles.loadingContainer}>
-        <Text style={{ fontSize: 16, color: '#6B7280' }}>Etkinlik bulunamadı.</Text>
-        <TouchableOpacity style={{ marginTop: 20 }} onPress={() => router.back()}>
-          <Text style={{ color: '#3B82F6', fontWeight: 'bold' }}>Geri Dön</Text>
-        </TouchableOpacity>
-      </View>
+      <SafeAreaView style={styles.centerState}>
+        <EmptyState
+          icon={
+            <Ionicons
+              name="calendar-clear-outline"
+              size={22}
+              color={Colors.brand[600]}
+            />
+          }
+          title={t("UI_EventNotFound")}
+          description={error}
+          action={
+            <Button variant="secondary" onPress={() => router.back()}>
+              {t("RegComplete_Back")}
+            </Button>
+          }
+        />
+      </SafeAreaView>
     );
   }
 
-  const defaultImage = "https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=1000&auto=format&fit=crop";
-  const imageSource = event.imageUrl ? { uri: event.imageUrl } : { uri: defaultImage };
+  const status = effectiveEventStatus(event);
+  const canCancel = Boolean(
+    event.isCreator && status !== EventStatus.Cancelled,
+  );
 
   return (
-    <View style={styles.container}>
-      <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
-        
-        <ImageBackground source={imageSource} style={styles.headerImage}>
-          <SafeAreaView edges={['top']} style={styles.headerOverlay}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <Ionicons name="arrow-back" size={24} color="#FFF" />
-            </TouchableOpacity>
-            <View style={styles.categoryBadge}>
-              <Text style={styles.categoryText}>{event.categoryName || 'Kampüs Hayatı'}</Text>
-            </View>
-          </SafeAreaView>
-        </ImageBackground>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <ScrollView
+          bounces
+          overScrollMode="always"
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.pageShell}
+        >
+          <View style={styles.topActionRow}>
+            <Pressable
+              onPress={() => router.back()}
+              style={styles.backRow}
+              hitSlop={8}
+              accessibilityLabel={t("RegComplete_Back")}
+            >
+              <Ionicons name="arrow-back" size={18} color={Colors.ink[600]} />
+              <Text style={styles.backText}>{t("RegComplete_Back")}</Text>
+            </Pressable>
 
-        <View style={styles.contentContainer}>
-          
-          <Text style={styles.title}>{event.title}</Text>
-
-          <View style={styles.infoBox}>
-            <View style={styles.infoRow}>
-              <View style={styles.iconContainer}>
-                <Ionicons name="calendar" size={20} color="#3B82F6" />
-              </View>
-              <View>
-                <Text style={styles.infoLabel}>Tarih & Saat</Text>
-                <Text style={styles.infoValue}>{formatDisplayDate(event.eventDate)}</Text>
-              </View>
-            </View>
-
-            <View style={[styles.infoRow, { marginTop: 16 }]}>
-              <View style={styles.iconContainer}>
-                <Ionicons name="location" size={20} color="#3B82F6" />
-              </View>
-              <View>
-                <Text style={styles.infoLabel}>Konum</Text>
-                <Text style={styles.infoValue}>{event.location}</Text>
-              </View>
-            </View>
+            <Pressable
+              onPress={() => setChatOpen(true)}
+              style={({ pressed }) => [
+                styles.chatHeaderBtn,
+                pressed && styles.chatHeaderBtnPressed,
+              ]}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t("Event_CommentsButton")}
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={18}
+                color={Colors.brand[700]}
+              />
+              <Text style={styles.chatHeaderBtnText}>
+                {t("Event_CommentsButton")}
+              </Text>
+            </Pressable>
           </View>
 
-          <View style={styles.creatorSection}>
-            <Text style={styles.sectionTitle}>Düzenleyen</Text>
-            <View style={styles.creatorCard}>
-              <View style={styles.creatorAvatar}>
-                <Ionicons name="person" size={24} color="#9CA3AF" />
+          <View style={[styles.coverBox, isTablet && styles.coverBoxTablet]}>
+            <EventCover
+              title={event.title}
+              imageUrl={event.imageUrl}
+              categoryName={event.categoryName}
+              iconSize={isTablet ? 56 : 48}
+            />
+          </View>
+
+          <View style={[styles.content, isWide && styles.wideGrid]}>
+              <View style={isWide ? styles.wideMainCol : styles.narrowStack}>
+                {status !== EventStatus.Approved ? (
+                  <EventStatusBadge
+                    status={event.status}
+                    isDeleted={event.isDeleted}
+                  />
+                ) : null}
+
+                <Text style={[styles.title, isTablet && styles.titleTablet]}>
+                  {event.title}
+                </Text>
+
+                <EventReasons event={event} />
+
+                <View style={styles.card}>
+                  <EventFacts event={event} />
+
+                  <View style={styles.descBlock}>
+                    <Text style={styles.sectionTitle}>
+                      {t("Student_EventDescription")}
+                    </Text>
+                    <Text style={styles.descText}>
+                      {event.description || t("Student_NoEventDescription")}
+                    </Text>
+                  </View>
+                </View>
+
+                {!isWide ? (
+                  <View style={styles.card}>
+                    <EventActions
+                      event={event}
+                      joining={joining}
+                      leaving={leaving}
+                      onJoin={handleJoin}
+                      onLeave={handleLeave}
+                    />
+                    {canCancel ? (
+                      <Button
+                        variant="dangerSoft"
+                        fullWidth
+                        onPress={() => setCancelOpen(true)}
+                      >
+                        {t("Student_CancelEventButton")}
+                      </Button>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.creatorName}>{event.creatorName || "Bilinmeyen Kullanıcı"}</Text>
-                <Text style={styles.creatorRole}>Organizatör</Text>
-              </View>
+
+              {isWide ? (
+                <View style={styles.wideSideCol}>
+                  <View style={styles.card}>
+                    <EventActions
+                      event={event}
+                      joining={joining}
+                      leaving={leaving}
+                      onJoin={handleJoin}
+                      onLeave={handleLeave}
+                    />
+                    {canCancel ? (
+                      <Button
+                        variant="dangerSoft"
+                        fullWidth
+                        onPress={() => setCancelOpen(true)}
+                      >
+                        {t("Student_CancelEventButton")}
+                      </Button>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
             </View>
-          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-          <View style={styles.descriptionSection}>
-            <Text style={styles.sectionTitle}>Etkinlik Hakkında</Text>
-            <Text style={styles.descriptionText}>
-              {event.description || "Bu etkinlik için henüz bir açıklama girilmemiş."}
-            </Text>
-          </View>
-          
-          <View style={{ height: 100 }} />
-        </View>
-      </ScrollView>
+      <CancelEventModal
+        eventId={cancelOpen ? event.id : null}
+        onClose={() => setCancelOpen(false)}
+        onCancelled={() => {
+          setCancelOpen(false);
+          router.replace("/(tabs)/profile");
+        }}
+      />
 
-      {!event.isCreator && (
-        <View style={styles.bottomBar}>
-          <TouchableOpacity style={styles.joinButton}>
-            <Text style={styles.joinButtonText}>Etkinliğe Katıl</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </View>
+      <EventChatModal
+        event={chatOpen ? event : null}
+        onClose={() => setChatOpen(false)}
+      />
+    </SafeAreaView>
   );
 }
 
-const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-function formatDisplayDate(dateString: string) {
-  if (!dateString) return "";
-  const d = new Date(dateString);
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, Saat: ${hours}:${minutes}`;
-}
-
 const styles = StyleSheet.create({
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' },
-  container: { flex: 1, backgroundColor: '#F3F4F6' },
-  headerImage: { width: '100%', height: 300, justifyContent: 'flex-start' },
-  headerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', paddingHorizontal: 16, paddingTop: 10 },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', marginTop: 10 },
-  categoryBadge: { position: 'absolute', bottom: 20, left: 16, backgroundColor: '#3B82F6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-  categoryText: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
-  contentContainer: { flex: 1, backgroundColor: '#F3F4F6', borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -20, padding: 20 },
-  title: { fontSize: 24, fontWeight: 'bold', color: '#1F2937', marginBottom: 20 },
-  infoBox: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, marginBottom: 24, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
-  infoRow: { flexDirection: 'row', alignItems: 'center' },
-  iconContainer: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#EFF6FF', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  infoLabel: { fontSize: 12, color: '#6B7280', marginBottom: 2 },
-  infoValue: { fontSize: 16, fontWeight: '600', color: '#1F2937' },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#1F2937', marginBottom: 12 },
-  creatorSection: { marginBottom: 24 },
-  creatorCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', padding: 16, borderRadius: 16 },
-  creatorAvatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#E5E7EB', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  creatorName: { fontSize: 16, fontWeight: 'bold', color: '#1F2937' },
-  creatorRole: { fontSize: 14, color: '#6B7280' },
-  descriptionSection: { marginBottom: 24 },
-  descriptionText: { fontSize: 16, color: '#4B5563', lineHeight: 24 },
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', padding: 16, borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingBottom: 30 },
-  joinButton: { backgroundColor: '#10B981', paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
-  joinButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: 'bold' }
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.ink[50],
+  },
+  flex: {
+    flex: 1,
+  },
+  centerState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+    backgroundColor: Colors.ink[50],
+    gap: 10,
+  },
+  loadingText: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.ink[500],
+  },
+  pageShell: {
+    width: "100%",
+    maxWidth: 1080,
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 16,
+  },
+  topActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  backRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    minHeight: 36,
+    gap: 6,
+  },
+  chatHeaderBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.brand[50],
+    borderWidth: 1,
+    borderColor: Colors.brand[200],
+  },
+  chatHeaderBtnPressed: {
+    backgroundColor: Colors.brand[100],
+  },
+  chatHeaderBtnText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 13,
+    fontWeight: "600",
+    color: Colors.brand[700],
+  },
+  backText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 14,
+    fontWeight: "600",
+    color: Colors.ink[600],
+  },
+  coverBox: {
+    height: 220,
+    width: "100%",
+    borderRadius: Radii.xl,
+    backgroundColor: Colors.ink[100],
+    overflow: "hidden",
+  },
+  coverBoxTablet: {
+    height: 320,
+  },
+  content: {
+    width: "100%",
+    gap: 14,
+  },
+  narrowStack: {
+    gap: 14,
+  },
+  wideGrid: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 20,
+  },
+  wideMainCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 14,
+  },
+  wideSideCol: {
+    width: 320,
+    gap: 14,
+  },
+  title: {
+    fontFamily: Fonts.displayExtraBold,
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: "800",
+    color: Colors.ink[900],
+  },
+  titleTablet: {
+    fontSize: 34,
+    lineHeight: 40,
+  },
+  card: {
+    backgroundColor: Colors.white,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: Colors.ink[200],
+    padding: 16,
+    gap: 14,
+    ...Shadows.card,
+  },
+  descBlock: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.ink[100],
+    paddingTop: 14,
+    gap: 6,
+  },
+  sectionTitle: {
+    fontFamily: Fonts.displayBold,
+    fontSize: 16,
+    fontWeight: "700",
+    color: Colors.ink[900],
+  },
+  descText: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.ink[600],
+  },
 });
