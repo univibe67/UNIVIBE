@@ -170,7 +170,7 @@ namespace UniVibe.Application.Services
 
         public async Task<EventDetailResponse> GetEventByIdAsync(
             Guid eventId,
-            Guid currentUserId,
+            Guid currentUserId, 
             bool isAdmin = false,
             CancellationToken cancellationToken = default)
         {
@@ -179,8 +179,12 @@ namespace UniVibe.Application.Services
             if (eventEntity == null || eventEntity.IsDeleted)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
+            var isCreator = eventEntity.UserId == currentUserId;
+            var isJoined = await _eventRepository.IsUserJoinedEventAsync(eventId, currentUserId, cancellationToken);
+
             if (eventEntity.Status != EventStatus.Approved &&
-                eventEntity.UserId != currentUserId &&
+                !isCreator &&
+                !isJoined &&
                 !isAdmin)
             {
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
@@ -197,8 +201,8 @@ namespace UniVibe.Application.Services
 
             eventDetailResponse.MapWithLocalization(eventEntity, _localizer);
 
-            eventDetailResponse.IsCreator = (eventEntity.UserId == currentUserId);
-            eventDetailResponse.IsJoined = await _eventRepository.IsUserJoinedEventAsync(eventId, currentUserId, cancellationToken);
+            eventDetailResponse.IsCreator = isCreator;
+            eventDetailResponse.IsJoined = isJoined;
 
             return eventDetailResponse;
         }

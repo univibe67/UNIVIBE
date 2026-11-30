@@ -5,7 +5,13 @@ import IconTile from "../ui/IconTile";
 import Modal from "../ui/Modal";
 import EventCommentsChat from "../EventCommentsChat";
 
-export default function EventChatModal({ event, onClose }: { event: EventItem | null; onClose: () => void }) {
+export default function EventChatModal({
+  event,
+  onClose,
+}: {
+  event: EventItem | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   if (!event) return null;
 
@@ -24,9 +30,15 @@ export default function EventChatModal({ event, onClose }: { event: EventItem | 
     >
       <EventCommentsChat
         eventId={event.id}
+        event={event}
         isJoined={event.isJoined}
         isCreator={event.isCreator}
-        creatorId={event.creatorId ?? event.createdById ?? event.organizerId ?? event.userId}
+        creatorId={
+          event.creatorId ??
+          event.createdById ??
+          event.organizerId ??
+          event.userId
+        }
       />
     </Modal>
   );
