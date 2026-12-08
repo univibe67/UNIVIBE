@@ -134,7 +134,7 @@ namespace UniVibe.UnitTests.Services
             // Arrange
             var eventId = Guid.NewGuid();
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Event?)null);
 
             _localizerMock.Setup(l => l["Res_Event_NotFound"])
@@ -153,7 +153,7 @@ namespace UniVibe.UnitTests.Services
             var eventId = Guid.NewGuid();
             var cancelledEvent = new Event { Id = eventId, Status = EventStatus.Cancelled, IsDeleted = false };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(cancelledEvent);
 
             _localizerMock.Setup(l => l["Admin_EventCannotApproveCancelled"])
@@ -177,7 +177,7 @@ namespace UniVibe.UnitTests.Services
                 IsDeleted = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(pastEvent);
 
             _localizerMock.Setup(l => l["Admin_EventCannotApprovePast"])
@@ -213,10 +213,10 @@ namespace UniVibe.UnitTests.Services
                 IsBannedByAdmin = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(validEvent);
 
-            _userRepoMock.Setup(r => r.GetByIdIncludingDeletedAsync(organizerId, It.IsAny<bool>()))
+            _userRepoMock.Setup(r => r.GetByIdIncludingDeletedAsync(organizerId, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(activeOrganizer);
 
             _localizerMock.Setup(l => l["Res_Event_Approved"])
@@ -394,7 +394,7 @@ namespace UniVibe.UnitTests.Services
                 e => e.SendEmailAsync(
                     "ahmet@univibe.edu.tr",
                     "EventRejectedEmailSubject",
-                    It.IsAny<string>()),
+                    It.IsAny<string>(), It.IsAny<CancellationToken>()),
                 Times.Once);
             _eventCancellationJobMock.Verify(j => j.Enqueue(eventId, reason), Times.Once);
         }

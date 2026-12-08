@@ -17,7 +17,11 @@ namespace UniVibe.Infrastructure.Services
             _httpClient = httpClient;
         }
 
-        public async Task SendEmailAsync(string toEmail, string subject, string body)
+        public async Task SendEmailAsync(
+            string toEmail,
+            string subject,
+            string body,
+            CancellationToken cancellationToken = default)
         {
             var emailSettings = _configuration.GetSection("EmailSettings");
             var apiKey = emailSettings["Password"];
@@ -42,7 +46,7 @@ namespace UniVibe.Infrastructure.Services
 
             var jsonContent = JsonSerializer.Serialize(payload);
 
-            var request = new HttpRequestMessage(HttpMethod.Post, apiUrl)
+            using var request = new HttpRequestMessage(HttpMethod.Post, apiUrl)
             {
                 Content = new StringContent(jsonContent, Encoding.UTF8, "application/json")
             };
@@ -50,11 +54,11 @@ namespace UniVibe.Infrastructure.Services
             request.Headers.Add("api-key", apiKey);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            var response = await _httpClient.SendAsync(request);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorResponse = await response.Content.ReadAsStringAsync();
+                var errorResponse = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new Exception($"Brevo API Error ({response.StatusCode}): {errorResponse}");
             }
         }

@@ -38,10 +38,10 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> CreateEvent([FromForm] CreateEventRequest request)
+        public async Task<IActionResult> CreateEvent([FromForm] CreateEventRequest request, CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
-            var message = await _eventService.CreateEventAsync(request, userId);
+            var message = await _eventService.CreateEventAsync(request, userId, cancellationToken);
 
             return Ok(ApiResponse<string>.Success(message));
         }
@@ -72,19 +72,19 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpPatch("{id:guid}/cancel")]
-        public async Task<IActionResult> CancelEvent(Guid id, [FromBody] CancelEventRequest request)
+        public async Task<IActionResult> CancelEvent(Guid id, [FromBody] CancelEventRequest request, CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
-            var message = await _eventService.CancelEventAsync(id, userId, request);
+            var message = await _eventService.CancelEventAsync(id, userId, request, cancellationToken);
 
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpPost("{id:guid}/attendees")]
-        public async Task<IActionResult> JoinEvent(Guid id)
+        public async Task<IActionResult> JoinEvent(Guid id, CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
-            var message = await _eventService.JoinEventAsync(id, userId);
+            var message = await _eventService.JoinEventAsync(id, userId, cancellationToken);
 
             return Ok(ApiResponse<string>.Success(message));
         }
@@ -108,10 +108,10 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpDelete("{id:guid}/attendees/me")]
-        public async Task<IActionResult> LeaveEvent(Guid id)
+        public async Task<IActionResult> LeaveEvent(Guid id, CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
-            var message = await _eventService.LeaveEventAsync(id, userId);
+            var message = await _eventService.LeaveEventAsync(id, userId, cancellationToken);
 
             return Ok(ApiResponse<string>.Success(message));
         }
@@ -120,22 +120,23 @@ namespace UniVibe.API.Controllers
         public async Task<IActionResult> GetEventMessages(
             Guid id,
             [FromQuery] int pageNumber = 1,
-            [FromQuery] int pageSize = 20)
+            [FromQuery] int pageSize = 20,
+            CancellationToken cancellationToken = default)
         {
             var userId = User.GetUserId();
-            var messages = await _eventMessageService.GetMessagesAsync(id, userId, pageNumber, pageSize);
+            var messages = await _eventMessageService.GetMessagesAsync(id, userId, pageNumber, pageSize, cancellationToken);
 
             return Ok(ApiResponse<List<EventMessageResponse>>.Success(messages));
         }
 
         [HttpPost("{id:guid}/messages")]
-        public async Task<IActionResult> SendEventMessage(Guid id, [FromBody] SendMessageRequest request)
+        public async Task<IActionResult> SendEventMessage(Guid id, [FromBody] SendMessageRequest request, CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
-            var createdMessage = await _eventMessageService.SendMessageAsync(id, userId, request);
+            var createdMessage = await _eventMessageService.SendMessageAsync(id, userId, request, cancellationToken);
 
             await _hubContext.Clients.Group(id.ToString())
-                .SendAsync("ReceiveMessage", createdMessage);
+                .SendAsync("ReceiveMessage", createdMessage, cancellationToken);
 
             return Ok(ApiResponse<EventMessageResponse>.Success(createdMessage));
         }

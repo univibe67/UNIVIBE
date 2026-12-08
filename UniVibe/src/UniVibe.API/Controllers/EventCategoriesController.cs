@@ -19,9 +19,9 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken = default)
         {
-            var categories = await _eventService.GetCategoriesAsync();
+            var categories = await _eventService.GetCategoriesAsync(cancellationToken);
             return Ok(ApiResponse<List<EventCategoryResponse>>.Success(categories));
         }
     }

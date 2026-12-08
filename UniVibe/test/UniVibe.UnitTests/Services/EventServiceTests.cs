@@ -75,7 +75,7 @@ namespace UniVibe.UnitTests.Services
             var eventId = Guid.NewGuid();
             var userId = Guid.NewGuid();
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Event?)null);
 
             _localizerMock.Setup(l => l["Event_NotFound"])
@@ -100,7 +100,7 @@ namespace UniVibe.UnitTests.Services
                 IsDeleted = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(unapprovedEvent);
 
             _localizerMock.Setup(l => l["Event_NotApproved"])
@@ -127,7 +127,7 @@ namespace UniVibe.UnitTests.Services
                 IsDeleted = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(ownEvent);
 
             _localizerMock.Setup(l => l["Event_CannotJoinOwnEvent"])
@@ -155,7 +155,7 @@ namespace UniVibe.UnitTests.Services
                 EventDate = DateTime.UtcNow.AddDays(2)
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(existingEvent);
 
             _localizerMock.Setup(l => l["Event_UnauthorizedCancel"])
@@ -180,7 +180,7 @@ namespace UniVibe.UnitTests.Services
                 IsDeleted = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(validEvent);
 
             _eventRepoMock.Setup(r => r.GetAttendeeAsync(eventId, userId, It.IsAny<CancellationToken>()))
@@ -228,10 +228,10 @@ namespace UniVibe.UnitTests.Services
                 Capacity = 2
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
-            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId))
+            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User { Id = userId, Role = UserRole.Student });
 
             _eventRepoMock.Setup(r => r.GetLastAttendeeIncludingDeletedAsync(eventId, userId, true, It.IsAny<CancellationToken>()))
@@ -279,10 +279,10 @@ namespace UniVibe.UnitTests.Services
                 IsActive = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
-            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId))
+            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User { Id = userId, Role = UserRole.Student });
 
             _eventRepoMock.Setup(r => r.GetLastAttendeeIncludingDeletedAsync(eventId, userId, true, It.IsAny<CancellationToken>()))
@@ -326,10 +326,10 @@ namespace UniVibe.UnitTests.Services
                 IsActive = false
             };
 
-            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+            _eventRepoMock.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
-            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId))
+            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User { Id = userId, Role = UserRole.Student });
 
             _eventRepoMock.Setup(r => r.GetLastAttendeeIncludingDeletedAsync(eventId, userId, true, It.IsAny<CancellationToken>()))
@@ -370,7 +370,7 @@ namespace UniVibe.UnitTests.Services
             };
 
             _eventRepoMock
-                .Setup(r => r.GetAllAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+                .Setup(r => r.GetAllAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(existingActiveEvents);
 
             _localizerMock
@@ -380,7 +380,7 @@ namespace UniVibe.UnitTests.Services
             Func<Task> act = async () => await _eventService.CreateEventAsync(request, userId);
 
             await act.Should().ThrowAsync<ConflictException>();
-            _eventRepoMock.Verify(r => r.AddAsync(It.IsAny<Event>()), Times.Never);
+            _eventRepoMock.Verify(r => r.AddAsync(It.IsAny<Event>(), It.IsAny<CancellationToken>()), Times.Never);
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 

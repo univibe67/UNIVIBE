@@ -60,18 +60,22 @@ namespace UniVibe.Application.Services
             _eventCancellationJob = eventCancellationJob;
         }
 
-        public async Task<string> CreateEventAsync(CreateEventRequest request, Guid userId)
+        public async Task<string> CreateEventAsync(
+            CreateEventRequest request,
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
             await _createEventValidator.ValidateAndThrowCustomAsync(request);
 
             var now = DateTime.UtcNow;
 
-            var userActiveEvents = await _eventRepository.GetAllAsync(e =>
-                e.UserId == userId &&
-                e.EventDate > now &&
-                !e.IsDeleted &&
-                e.Status != EventStatus.Cancelled &&
-                e.Status != EventStatus.Rejected);
+            var userActiveEvents = await _eventRepository.GetAllAsync(
+                e => e.UserId == userId &&
+                     e.EventDate > now &&
+                     !e.IsDeleted &&
+                     e.Status != EventStatus.Cancelled &&
+                     e.Status != EventStatus.Rejected,
+                cancellationToken: cancellationToken);
 
             if (userActiveEvents.Count >= 2)
                 throw new ConflictException(_localizer["Event_MaxActiveEventsReached"]?.Value ?? _localizer["Event_HasActiveEvent"].Value);
@@ -82,7 +86,10 @@ namespace UniVibe.Application.Services
             if (hasConflictingEvent)
                 throw new ConflictException(_localizer["Event_TimeConflict"]?.Value ?? "Mevcut etkinliğinizle aranızda en az 1 saat fark olmalıdır.");
 
-            var categoryExists = await _categoryRepository.AnyAsync(c => c.Id == request.CategoryId);
+            var categoryExists = await _categoryRepository.AnyAsync(
+                c => c.Id == request.CategoryId,
+                cancellationToken: cancellationToken);
+
             if (!categoryExists)
                 throw new NotFoundException(_localizer["Event_CategoryNotFound"].Value);
 
@@ -90,7 +97,7 @@ namespace UniVibe.Application.Services
             string? imagePublicId = null;
             if (request.ImageFile != null)
             {
-                var uploadResult = await _imageService.UploadImageAsync(request.ImageFile, "Events");
+                var uploadResult = await _imageService.UploadImageAsync(request.ImageFile, "Events", cancellationToken);
                 imageUrl = uploadResult.Url;
                 imagePublicId = uploadResult.PublicId;
             }
@@ -100,8 +107,8 @@ namespace UniVibe.Application.Services
             newEvent.ImageUrl = imageUrl;
             newEvent.ImagePublicId = imagePublicId;
 
-            await _eventRepository.AddAsync(newEvent);
-            await _unitOfWork.SaveChangesAsync();
+            await _eventRepository.AddAsync(newEvent, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_Event_Created"].Value;
         }
@@ -155,9 +162,9 @@ namespace UniVibe.Application.Services
             };
         }
 
-        public async Task<List<EventCategoryResponse>> GetCategoriesAsync()
+        public async Task<List<EventCategoryResponse>> GetCategoriesAsync(CancellationToken cancellationToken = default)
         {
-            var categories = await _categoryRepository.GetAllAsync();
+            var categories = await _categoryRepository.GetAllAsync(cancellationToken: cancellationToken);
 
             var response = categories.Select(c => new EventCategoryResponse
             {
@@ -170,7 +177,7 @@ namespace UniVibe.Application.Services
 
         public async Task<EventDetailResponse> GetEventByIdAsync(
             Guid eventId,
-            Guid currentUserId, 
+            Guid currentUserId,
             bool isAdmin = false,
             CancellationToken cancellationToken = default)
         {
@@ -261,9 +268,15 @@ namespace UniVibe.Application.Services
             return eventDetailResponses;
         }
 
-        public async Task<string> JoinEventAsync(Guid eventId, Guid userId)
+        public async Task<string> JoinEventAsync(
+            Guid eventId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var eventEntity = await _eventRepository.FirstOrDefaultAsync(e => e.Id == eventId && !e.IsDeleted);
+            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
+
             if (eventEntity == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
@@ -278,7 +291,7 @@ namespace UniVibe.Application.Services
             if (eventEntity.UserId == userId)
                 throw new BadRequestException(_localizer["Event_CannotJoinOwnEvent"].Value);
 
-            var userWithDept = await _userRepository.GetUserWithDetailsByIdAsync(userId);
+            var userWithDept = await _userRepository.GetUserWithDetailsByIdAsync(userId, cancellationToken);
             if (userWithDept == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
 
@@ -305,7 +318,11 @@ namespace UniVibe.Application.Services
                     throw new BadRequestException(_localizer["Event_GradeTooHigh"].Value);
             }
 
-            var lastAttendee = await _eventRepository.GetLastAttendeeIncludingDeletedAsync(eventId, userId, trackChanges: true);
+            var lastAttendee = await _eventRepository.GetLastAttendeeIncludingDeletedAsync(
+                eventId,
+                userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (lastAttendee != null)
             {
@@ -329,18 +346,18 @@ namespace UniVibe.Application.Services
                     }
                 }
 
-                await EnsureEventHasCapacityAsync(eventEntity, eventId);
+                await EnsureEventHasCapacityAsync(eventEntity, eventId, cancellationToken);
 
                 lastAttendee.IsDeleted = false;
                 lastAttendee.IsActive = true;
                 lastAttendee.JoinedAt = now;
                 lastAttendee.UpdatedAt = now;
 
-                await _unitOfWork.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
                 return _localizer["Res_Event_Joined"].Value;
             }
 
-            await EnsureEventHasCapacityAsync(eventEntity, eventId);
+            await EnsureEventHasCapacityAsync(eventEntity, eventId, cancellationToken);
 
             var attendee = new EventAttendee
             {
@@ -349,15 +366,18 @@ namespace UniVibe.Application.Services
                 JoinedAt = now
             };
 
-            await _eventRepository.AddAttendeeAsync(attendee);
-            await _unitOfWork.SaveChangesAsync();
+            await _eventRepository.AddAttendeeAsync(attendee, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_Event_Joined"].Value;
         }
 
-        private async Task EnsureEventHasCapacityAsync(Event eventEntity, Guid eventId)
+        private async Task EnsureEventHasCapacityAsync(
+            Event eventEntity,
+            Guid eventId,
+            CancellationToken cancellationToken)
         {
-            var activeAttendeeCount = await _eventRepository.GetActiveAttendeeCountAsync(eventId);
+            var activeAttendeeCount = await _eventRepository.GetActiveAttendeeCountAsync(eventId, cancellationToken);
             if (activeAttendeeCount >= eventEntity.Capacity)
             {
                 throw new BadRequestException(
@@ -366,11 +386,18 @@ namespace UniVibe.Application.Services
             }
         }
 
-        public async Task<string> CancelEventAsync(Guid eventId, Guid userId, CancelEventRequest request)
+        public async Task<string> CancelEventAsync(
+            Guid eventId,
+            Guid userId,
+            CancelEventRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _cancelEventValidator.ValidateAndThrowCustomAsync(request);
 
-            var existingEvent = await _eventRepository.FirstOrDefaultAsync(e => e.Id == eventId && !e.IsDeleted, trackChanges: true);
+            var existingEvent = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (existingEvent == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
@@ -393,19 +420,23 @@ namespace UniVibe.Application.Services
             existingEvent.IsActive = false;
             existingEvent.CancellationReason = request.Reason;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             try
             {
-                var organizer = await _userRepository.GetUserWithDetailsByIdAsync(userId);
+                var organizer = await _userRepository.GetUserWithDetailsByIdAsync(userId, cancellationToken);
                 if (organizer != null && !string.IsNullOrEmpty(organizer.Email))
                 {
                     string organizerSubject = _localizer["EventCancelledOrganizerSubject"].Value;
                     string organizerTemplate = _localizer["EventCancelledOrganizerBody"].Value;
                     string organizerBody = string.Format(organizerTemplate, organizer.FirstName, existingEvent.Title, request.Reason);
 
-                    await _emailService.SendEmailAsync(organizer.Email, organizerSubject, organizerBody);
+                    await _emailService.SendEmailAsync(organizer.Email, organizerSubject, organizerBody, cancellationToken);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -428,7 +459,9 @@ namespace UniVibe.Application.Services
             Guid eventId,
             CancellationToken cancellationToken = default)
         {
-            var eventExists = await _eventRepository.AnyAsync(e => e.Id == eventId && !e.IsDeleted);
+            var eventExists = await _eventRepository.AnyAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
 
             if (!eventExists)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
@@ -462,9 +495,15 @@ namespace UniVibe.Application.Services
             };
         }
 
-        public async Task<string> LeaveEventAsync(Guid eventId, Guid userId)
+        public async Task<string> LeaveEventAsync(
+            Guid eventId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var eventEntity = await _eventRepository.FirstOrDefaultAsync(e => e.Id == eventId && !e.IsDeleted);
+            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
+
             if (eventEntity == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
@@ -473,12 +512,12 @@ namespace UniVibe.Application.Services
             if (eventEntity.EventDate <= now)
                 throw new BadRequestException(_localizer["Event_CannotLeavePast"].Value);
 
-            var attendee = await _eventRepository.GetAttendeeAsync(eventId, userId);
+            var attendee = await _eventRepository.GetAttendeeAsync(eventId, userId, cancellationToken);
             if (attendee == null)
                 throw new NotFoundException(_localizer["Event_NotJoined"].Value);
 
             _eventRepository.RemoveAttendee(attendee);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_Event_LeftSuccessfully"].Value;
         }
