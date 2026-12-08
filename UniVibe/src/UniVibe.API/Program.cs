@@ -50,7 +50,7 @@ using (var scope = app.Services.CreateScope())
 
     recurringJobManager.AddOrUpdate<IEventBackgroundService>(
         "check-completed-events",
-        service => service.CheckAndUpdateCompletedEventsAsync(),
+        service => service.CheckAndUpdateCompletedEventsAsync(CancellationToken.None),
         "*/15 * * * *"
     );
 }

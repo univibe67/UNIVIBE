@@ -72,7 +72,7 @@ namespace UniVibe.UnitTests.Services
             var expectedResponse = new UserProfileResponse { FirstName = "Mertcan" };
 
             // Repository çağrıldığında bu kullanıcıyı dönsün
-            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId))
+            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(mockUser);
 
             // AutoMapper çağrıldığında DTO dönsün
@@ -94,7 +94,7 @@ namespace UniVibe.UnitTests.Services
             var userId = Guid.NewGuid();
 
             // Kullanıcı veritabanında yok (null dönüyor)
-            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId))
+            _userRepoMock.Setup(r => r.GetUserWithDetailsByIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((User?)null);
 
             // Yerelleştirme (Localization) mesajı ayarlanıyor

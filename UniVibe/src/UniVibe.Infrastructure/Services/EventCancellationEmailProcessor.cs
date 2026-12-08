@@ -29,12 +29,19 @@ namespace UniVibe.Infrastructure.Jobs
             _logger = logger;
         }
 
-        public async Task ProcessAsync(Guid eventId, string reason)
+        public async Task ProcessAsync(
+            Guid eventId,
+            string reason,
+            CancellationToken cancellationToken = default)
         {
-            var existingEvent = await _eventRepository.GetEventWithDetailsByIdAsync(eventId, trackChanges: true);
+            var existingEvent = await _eventRepository.GetEventWithDetailsByIdAsync(
+                eventId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
+
             if (existingEvent == null) return;
 
-            var participants = await _eventRepository.GetParticipantsByEventIdAsync(eventId);
+            var participants = await _eventRepository.GetParticipantsByEventIdAsync(eventId, cancellationToken);
 
             if (participants != null && participants.Count > 0)
             {
@@ -48,7 +55,11 @@ namespace UniVibe.Infrastructure.Jobs
                             string template = _localizer["EventCancelledParticipantBody"].Value;
                             string body = string.Format(template, participant.FirstName, existingEvent.Title, reason);
 
-                            await _emailService.SendEmailAsync(participant.Email, subject, body);
+                            await _emailService.SendEmailAsync(participant.Email, subject, body, cancellationToken);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
                         }
                         catch (Exception ex)
                         {
@@ -70,7 +81,7 @@ namespace UniVibe.Infrastructure.Jobs
                         _eventRepository.RemoveAttendee(attendee);
                     }
 
-                    await _unitOfWork.SaveChangesAsync();
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
                 }
             }
         }

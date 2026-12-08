@@ -24,6 +24,7 @@ namespace UniVibe.API.Hubs
 
         public async Task JoinEventGroup(string eventId)
         {
+            var cancellationToken = Context.ConnectionAborted;
             var userId = GetCurrentUserIdOrThrow();
 
             if (!Guid.TryParse(eventId, out var parsedEventId))
@@ -31,7 +32,10 @@ namespace UniVibe.API.Hubs
                 throw new HubException("Geçersiz etkinlik ID formatı.");
             }
 
-            var evnt = await _eventRepository.FirstOrDefaultAsync(e => e.Id == parsedEventId && !e.IsDeleted);
+            var evnt = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == parsedEventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
+
             if (evnt == null)
             {
                 throw new HubException("Etkinlik bulunamadı.");
@@ -43,49 +47,64 @@ namespace UniVibe.API.Hubs
             }
 
             bool isOrganizer = evnt.UserId == userId;
-            bool isParticipant = await _eventRepository.IsUserJoinedEventAsync(parsedEventId, userId);
+            bool isParticipant = await _eventRepository.IsUserJoinedEventAsync(
+                parsedEventId,
+                userId,
+                cancellationToken: cancellationToken);
 
             if (!isOrganizer && !isParticipant)
             {
                 throw new HubException("Bu etkinliğin sohbet odasına katılma yetkiniz yok.");
             }
 
-            await Groups.AddToGroupAsync(Context.ConnectionId, parsedEventId.ToString());
+            await Groups.AddToGroupAsync(Context.ConnectionId, parsedEventId.ToString(), cancellationToken);
         }
 
         public async Task LeaveEventGroup(string eventId)
         {
+            var cancellationToken = Context.ConnectionAborted;
             var groupName = Guid.TryParse(eventId, out var parsedEventId)
                 ? parsedEventId.ToString()
                 : eventId;
 
             if (!string.IsNullOrWhiteSpace(groupName))
             {
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName, cancellationToken);
             }
         }
 
         public async Task SendMessage(string eventId, string content)
         {
+            var cancellationToken = Context.ConnectionAborted;
+
             try
             {
                 var userId = GetCurrentUserIdOrThrow();
 
                 if (!Guid.TryParse(eventId, out var parsedEventId))
                 {
-                    await Clients.Caller.SendAsync("OnError", "Geçersiz etkinlik ID formatı.");
+                    await Clients.Caller.SendAsync("OnError", "Geçersiz etkinlik ID formatı.", cancellationToken);
                     return;
                 }
 
                 var request = new SendMessageRequest(content);
 
-                var createdMessage = await _eventMessageService.SendMessageAsync(parsedEventId, userId, request);
+                var createdMessage = await _eventMessageService.SendMessageAsync(
+                    parsedEventId,
+                    userId,
+                    request,
+                    cancellationToken);
 
-                await Clients.Group(parsedEventId.ToString()).SendAsync("ReceiveMessage", createdMessage);
+                await Clients.Group(parsedEventId.ToString())
+                    .SendAsync("ReceiveMessage", createdMessage, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                await Clients.Caller.SendAsync("OnError", ex.Message);
+                await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
             }
         }
 

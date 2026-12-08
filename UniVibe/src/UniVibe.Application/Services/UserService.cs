@@ -28,7 +28,6 @@ namespace UniVibe.Application.Services
         private readonly ILogger<UserService> _logger;
         private readonly IEventCancellationJob _eventCancellationJob;
 
-
         public UserService(
             IUserRepository userRepository,
             IImageService imageService,
@@ -57,27 +56,38 @@ namespace UniVibe.Application.Services
             _eventCancellationJob = eventCancellationJob;
         }
 
-        public async Task<string> UploadProfilePictureAsync(Guid userId, IFormFile profileImage)
+        public async Task<string> UploadProfilePictureAsync(
+            Guid userId,
+            IFormFile profileImage,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId, trackChanges: true);
+            var user = await _userRepository.FirstOrDefaultAsync(
+                u => u.Id == userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
+
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
 
             var oldPublicId = user.ProfilePicturePublicId;
 
-            var uploadResult = await _imageService.UploadImageAsync(profileImage, "Users");
+            var uploadResult = await _imageService.UploadImageAsync(profileImage, "Users", cancellationToken);
 
             user.ProfilePictureUrl = uploadResult.Url;
             user.ProfilePicturePublicId = uploadResult.PublicId;
 
             _userRepository.Update(user);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (!string.IsNullOrEmpty(oldPublicId) && !string.Equals(oldPublicId, uploadResult.PublicId, StringComparison.Ordinal))
             {
                 try
                 {
-                    await _imageService.DeleteImageAsync(oldPublicId);
+                    await _imageService.DeleteImageAsync(oldPublicId, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -88,11 +98,17 @@ namespace UniVibe.Application.Services
             return user.ProfilePictureUrl;
         }
 
-        public async Task<string> UpdateProfileAsync(Guid userId, UpdateUserProfileRequest updateDto)
+        public async Task<string> UpdateProfileAsync(
+            Guid userId,
+            UpdateUserProfileRequest updateDto,
+            CancellationToken cancellationToken = default)
         {
             await _updateProfileValidator.ValidateAndThrowCustomAsync(updateDto);
 
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId, trackChanges: true);
+            var user = await _userRepository.FirstOrDefaultAsync(
+                u => u.Id == userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
@@ -113,9 +129,9 @@ namespace UniVibe.Application.Services
                         }
                     }
 
-                    var isUsernameTaken = await _userRepository.AnyAsync(u =>
-                        u.Id != userId &&
-                        u.Username == normalizedNewUsername);
+                    var isUsernameTaken = await _userRepository.AnyAsync(
+                        u => u.Id != userId && u.Username == normalizedNewUsername,
+                        cancellationToken: cancellationToken);
 
                     if (isUsernameTaken)
                         throw new ConflictException(_localizer["User_UsernameTaken"].Value);
@@ -129,14 +145,16 @@ namespace UniVibe.Application.Services
             user.SocialMediaLink = updateDto.SocialMediaLink;
 
             _userRepository.Update(user);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_User_ProfileUpdated"].Value;
         }
 
-        public async Task<UserProfileResponse> GetUserProfileAsync(Guid userId)
+        public async Task<UserProfileResponse> GetUserProfileAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetUserWithDetailsByIdAsync(userId);
+            var user = await _userRepository.GetUserWithDetailsByIdAsync(userId, cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
@@ -144,9 +162,11 @@ namespace UniVibe.Application.Services
             return _mapper.Map<UserProfileResponse>(user);
         }
 
-        public async Task<PublicUserProfileResponse> GetProfileByUsernameAsync(string username)
+        public async Task<PublicUserProfileResponse> GetProfileByUsernameAsync(
+            string username,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetUserWithDetailsByUsernameAsync(username);
+            var user = await _userRepository.GetUserWithDetailsByUsernameAsync(username, cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
@@ -154,11 +174,18 @@ namespace UniVibe.Application.Services
             return _mapper.Map<PublicUserProfileResponse>(user);
         }
 
-        public async Task<string> ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
+        public async Task<string> ChangePasswordAsync(
+            Guid userId,
+            ChangePasswordRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _changePasswordValidator.ValidateAndThrowCustomAsync(request);
 
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId, trackChanges: true);
+            var user = await _userRepository.FirstOrDefaultAsync(
+                u => u.Id == userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
+
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
 
@@ -173,27 +200,33 @@ namespace UniVibe.Application.Services
             user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
 
             _userRepository.Update(user);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_PasswordChangedSuccessfully"].Value;
         }
 
-        public async Task<string> DeleteAccountAsync(Guid userId)
+        public async Task<string> DeleteAccountAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId, trackChanges: true);
+            var user = await _userRepository.FirstOrDefaultAsync(
+                u => u.Id == userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
 
             var now = DateTime.UtcNow;
 
-            var userActiveEvents = await _eventRepository.GetAllAsync(e =>
-                e.UserId == userId &&
-                e.Status != EventStatus.Cancelled &&
-                e.Status != EventStatus.Rejected &&
-                !e.IsDeleted &&
-                (e.EventDate >= now || e.Status == EventStatus.Pending || e.Status == EventStatus.Approved),
-                trackChanges: true);
+            var userActiveEvents = await _eventRepository.GetAllAsync(
+                e => e.UserId == userId &&
+                     e.Status != EventStatus.Cancelled &&
+                     e.Status != EventStatus.Rejected &&
+                     !e.IsDeleted &&
+                     (e.EventDate >= now || e.Status == EventStatus.Pending || e.Status == EventStatus.Approved),
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             string cancellationReason = _localizer["Event_OrganizerDeletedReason"].Value;
 
@@ -203,7 +236,11 @@ namespace UniVibe.Application.Services
                 ev.IsActive = false;
                 ev.CancellationReason = cancellationReason;
 
-                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(ev.Id, trackChanges: true);
+                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(
+                    ev.Id,
+                    trackChanges: true,
+                    cancellationToken: cancellationToken);
+
                 if (eventWithAttendees?.Attendees != null)
                 {
                     foreach (var attendee in eventWithAttendees.Attendees.Where(a => !a.IsDeleted))
@@ -214,7 +251,7 @@ namespace UniVibe.Application.Services
                 }
             }
 
-            await _eventRepository.RemoveAttendeesByUserIdAsync(userId);
+            await _eventRepository.RemoveAttendeesByUserIdAsync(userId, cancellationToken);
 
             user.IsActive = false;
             user.IsDeleted = true;
@@ -222,7 +259,7 @@ namespace UniVibe.Application.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiryTime = now;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             foreach (var ev in userActiveEvents)
             {
@@ -244,7 +281,11 @@ namespace UniVibe.Application.Services
 
                 try
                 {
-                    await _emailService.SendEmailAsync(user.Email, subject, mailBody);
+                    await _emailService.SendEmailAsync(user.Email, subject, mailBody, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {

@@ -13,6 +13,11 @@ namespace UniVibe.API
 {
     public static class DependencyInjection
     {
+        private static readonly JsonSerializerOptions SerializerOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         public static IServiceCollection AddWebAPIServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.AddControllers();
@@ -77,7 +82,7 @@ namespace UniVibe.API
 
                     var responseObj = ApiResponse<object>.Fail(message);
 
-                    var jsonResponse = JsonSerializer.Serialize(responseObj);
+                    var jsonResponse = JsonSerializer.Serialize(responseObj, SerializerOptions);
 
                     await context.HttpContext.Response.WriteAsync(jsonResponse, token);
                 };

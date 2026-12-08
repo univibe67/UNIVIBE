@@ -26,40 +26,53 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpGet("pending")]
-        public async Task<IActionResult> GetPendingEvents([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<IActionResult> GetPendingEvents(
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10,
+            CancellationToken cancellationToken = default)
         {
-            var events = await _adminEventService.GetPendingEventsAsync(pageNumber, pageSize);
+            var events = await _adminEventService.GetPendingEventsAsync(pageNumber, pageSize, cancellationToken);
             return Ok(ApiResponse<PaginatedResult<EventListResponse>>.Success(events));
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAllEvents([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<IActionResult> GetAllEvents(
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10,
+            CancellationToken cancellationToken = default)
         {
-            var events = await _adminEventService.GetAllEventsAsync(pageNumber, pageSize);
+            var events = await _adminEventService.GetAllEventsAsync(pageNumber, pageSize, cancellationToken);
             return Ok(ApiResponse<PaginatedResult<EventListResponse>>.Success(events));
         }
 
         [HttpGet("{id:guid}")]
-        public async Task<IActionResult> GetEventDetails(Guid id)
+        public async Task<IActionResult> GetEventDetails(
+            Guid id,
+            CancellationToken cancellationToken = default)
         {
-            var eventDetails = await _adminEventService.GetEventDetailsByIdAsync(id);
+            var eventDetails = await _adminEventService.GetEventDetailsByIdAsync(id, cancellationToken);
             return Ok(ApiResponse<EventDetailResponse>.Success(eventDetails));
         }
 
         [HttpPatch("{id:guid}/approval")]
-        public async Task<IActionResult> ApproveEvent(Guid id)
+        public async Task<IActionResult> ApproveEvent(
+            Guid id,
+            CancellationToken cancellationToken = default)
         {
-            var message = await _adminEventService.ApproveEventAsync(id);
+            var message = await _adminEventService.ApproveEventAsync(id, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpPatch("{id:guid}/rejection")]
-        public async Task<IActionResult> RejectEvent(Guid id, [FromBody] RejectEventRequest? request)
+        public async Task<IActionResult> RejectEvent(
+            Guid id,
+            [FromBody] RejectEventRequest? request,
+            CancellationToken cancellationToken = default)
         {
             if (request is null)
                 throw new BadRequestException(_localizer["Admin_Event_RejectBodyRequired"].Value);
 
-            var message = await _adminEventService.RejectEventAsync(id, request.Reason);
+            var message = await _adminEventService.RejectEventAsync(id, request.Reason, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
     }
