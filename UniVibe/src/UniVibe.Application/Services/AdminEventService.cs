@@ -224,7 +224,6 @@ namespace UniVibe.Application.Services
 
             response.RejectionReason = eventEntity.RejectionReason;
             response.CancellationReason = eventEntity.CancellationReason;
-            response.IsDeleted = eventEntity.IsDeleted;
             response.IsCreator = false;
 
             return response;

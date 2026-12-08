@@ -10,6 +10,11 @@ namespace UniVibe.Application.Middlewares
 {
     public class ExceptionHandlingMiddleware
     {
+        private static readonly JsonSerializerOptions SerializerOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         private readonly RequestDelegate _next;
         private readonly ILogger<ExceptionHandlingMiddleware> _logger;
         private readonly IStringLocalizer<SharedResources> _localizer;
@@ -67,8 +72,9 @@ namespace UniVibe.Application.Middlewares
                     break;
 
                 case ConflictException:
+                case { } ex when IsDbUpdateConcurrencyException(ex):
                     statusCode = (int)HttpStatusCode.Conflict;
-                    userMessage = exception.Message;
+                    userMessage = _localizer["Error_Conflict"]?.Value ?? "Kayıt başka bir işlem tarafından güncellendi; lütfen tekrar deneyin.";
                     break;
 
                 case BadRequestException:
@@ -92,10 +98,23 @@ namespace UniVibe.Application.Middlewares
             context.Response.StatusCode = statusCode;
 
             var response = ApiResponse<object>.Fail(userMessage);
-            var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-            var jsonResponse = JsonSerializer.Serialize(response, options);
+            var jsonResponse = JsonSerializer.Serialize(response, SerializerOptions);
 
             return context.Response.WriteAsync(jsonResponse);
+        }
+
+        private static bool IsDbUpdateConcurrencyException(Exception exception)
+        {
+            var type = exception.GetType();
+            while (type != null)
+            {
+                if (type.Name == "DbUpdateConcurrencyException")
+                    return true;
+
+                type = type.BaseType;
+            }
+
+            return false;
         }
 
         private static bool IsDbUpdateException(Exception exception)

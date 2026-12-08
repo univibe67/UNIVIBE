@@ -85,15 +85,14 @@ namespace UniVibe.API
 
             services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", builder =>
+                options.AddPolicy("FrontendPolicy", policyBuilder =>
                 {
-                    builder
+                    policyBuilder
                         .WithOrigins(
                             "https://univibe-three.vercel.app",
                             "https://univibe-git-main-univibe67s-projects.vercel.app",
                             "http://localhost:3000"
                         )
-                        .SetIsOriginAllowedToAllowWildcardSubdomains()
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials();
@@ -195,6 +194,7 @@ namespace UniVibe.API
 
             return services;
         }
+
         private static string? TryExtractEmailFromRequest(HttpRequest request)
         {
             if (!string.IsNullOrWhiteSpace(request.Query["email"]))
