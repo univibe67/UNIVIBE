@@ -23,6 +23,7 @@ import Avatar from "./ui/Avatar";
 import Button from "./ui/Button";
 import { controlClass } from "./ui/fieldStyles";
 import UserPublicProfileModal from "./UserPublicProfileModal";
+import { isEventActiveAndJoinable } from "../utils/eventFilter";
 
 interface EventCommentsChatProps {
   eventId: string;
@@ -118,12 +119,17 @@ export default function EventCommentsChat({
   // Admin dahi olsa etkinliğe katılmamışsa backend 403 Forbidden döner; bu sebeple yalnızca katılmış veya organizatör olanlar erişebilir.
   const canAccessChat = isJoinedUser || isCreatorUser;
 
+  const isEventOpenForChat = event ? isEventActiveAndJoinable(event) : true;
+
   // canPostMessage: Yalnızca etkinliğe katılmış olan veya organizatör olan kullanıcılar mesaj yazabilir
   // (Admin dahi olsa backend kuralı gereği etkinliğe katılmamışsa mesaj gönderemez)
-  const canPostMessage = isJoinedUser || isCreatorUser;
+  const canPostMessage = canAccessChat && isEventOpenForChat;
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
   };
 
   // 1. Önceki mesajları API üzerinden çek
@@ -167,7 +173,7 @@ export default function EventCommentsChat({
 
   // 2. SignalR Hub bağlantısı ve dinleyiciler
   useEffect(() => {
-    if (!eventId || !canAccessChat) return;
+    if (!eventId || !canPostMessage) return;
 
     let isDisposed = false;
     const token = tokenService.getAccessToken();
@@ -277,7 +283,7 @@ export default function EventCommentsChat({
       }
       connection.stop().catch(() => {});
     };
-  }, [eventId, canAccessChat]);
+  }, [eventId, canPostMessage]);
 
   // Yeni mesaj geldiğinde otomatik aşağı kaydır
   useEffect(() => {
@@ -345,14 +351,30 @@ export default function EventCommentsChat({
       >
         {isLoading ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-ink-500">
-            <Loader2 size={22} className="animate-spin text-brand-600" aria-hidden="true" />
+            <Loader2
+              size={22}
+              className="animate-spin text-brand-600"
+              aria-hidden="true"
+            />
             <span className="text-[13px]">{t("Event_ChatLoading")}</span>
           </div>
         ) : (messages?.length ?? 0) === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-ink-500">
-            <MessageCircle size={26} strokeWidth={1.5} className="text-ink-400" aria-hidden="true" />
+            <MessageCircle
+              size={26}
+              strokeWidth={1.5}
+              className="text-ink-400"
+              aria-hidden="true"
+            />
             <p className="text-[13px] leading-relaxed">
-              {canPostMessage ? t("Event_NoCommentsYet") : t("Event_ChatJoinRequired")}
+              {canPostMessage
+                ? t("Event_NoCommentsYet")
+                : canAccessChat
+                  ? t("Event_ChatClosed", {
+                      defaultValue:
+                        "Etkinlik sona erdiği veya aktif olmadığı için sohbet kapatılmıştır.",
+                    })
+                  : t("Event_ChatJoinRequired")}
             </p>
           </div>
         ) : (
@@ -370,17 +392,30 @@ export default function EventCommentsChat({
             );
 
             return (
-              <div key={msg.id} className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
+              <div
+                key={msg.id}
+                className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}
+              >
                 <Avatar
                   name={msg.senderName}
                   src={msg.senderProfileImage}
                   className={`size-8 text-[11px]${msg.userId ? " cursor-pointer transition-opacity hover:opacity-85" : ""}`}
-                  onClick={msg.userId ? () => setSelectedUserId(msg.userId) : undefined}
+                  onClick={
+                    msg.userId ? () => setSelectedUserId(msg.userId) : undefined
+                  }
                 />
-                <div className={`flex max-w-[78%] min-w-0 flex-col ${isMe ? "items-end" : "items-start"}`}>
-                  <div className={`mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 ${isMe ? "justify-end" : ""}`}>
+                <div
+                  className={`flex max-w-[78%] min-w-0 flex-col ${isMe ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 ${isMe ? "justify-end" : ""}`}
+                  >
                     <span
-                      onClick={msg.userId ? () => setSelectedUserId(msg.userId) : undefined}
+                      onClick={
+                        msg.userId
+                          ? () => setSelectedUserId(msg.userId)
+                          : undefined
+                      }
                       className={`text-xs font-semibold text-ink-800${msg.userId ? " cursor-pointer hover:underline" : ""}`}
                     >
                       {msg.senderName}
@@ -390,7 +425,10 @@ export default function EventCommentsChat({
                         {t("Event_BadgeOrganizer")}
                       </span>
                     )}
-                    <time dateTime={msg.createdAt} className="text-[11px] text-ink-500">
+                    <time
+                      dateTime={msg.createdAt}
+                      className="text-[11px] text-ink-500"
+                    >
                       {formatMessageTime(msg.createdAt, i18n.language)}
                     </time>
                   </div>
@@ -438,7 +476,12 @@ export default function EventCommentsChat({
       ) : (
         <p className="flex items-center justify-center gap-2 rounded-xl bg-ink-100 px-4 py-3 text-center text-[13px] font-medium text-ink-600">
           <Lock size={15} className="shrink-0" aria-hidden="true" />
-          {t("Event_ChatJoinRequired")}
+          {canAccessChat
+            ? t("Event_ChatClosed", {
+                defaultValue:
+                  "Etkinlik sona erdiği veya aktif olmadığı için mesaj gönderilemez.",
+              })
+            : t("Event_ChatJoinRequired")}
         </p>
       )}
       <UserPublicProfileModal

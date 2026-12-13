@@ -15,7 +15,7 @@ namespace UniVibe.Infrastructure.Jobs
         public void Enqueue(Guid eventId, string reason)
         {
             _backgroundJobClient.Enqueue<EventCancellationEmailProcessor>(
-                processor => processor.ProcessAsync(eventId, reason));
+                processor => processor.ProcessAsync(eventId, reason, CancellationToken.None));
         }
     }
 }

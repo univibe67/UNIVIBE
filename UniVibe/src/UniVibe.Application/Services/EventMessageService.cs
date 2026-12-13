@@ -37,16 +37,26 @@ namespace UniVibe.Application.Services
             _sendMessageValidator = sendMessageValidator;
         }
 
-        public async Task<EventMessageResponse> SendMessageAsync(Guid eventId, Guid userId, SendMessageRequest request)
+        public async Task<EventMessageResponse> SendMessageAsync(
+            Guid eventId,
+            Guid userId,
+            SendMessageRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _sendMessageValidator.ValidateAndThrowCustomAsync(request);
 
-            var eventEntity = await _eventRepository.FirstOrDefaultAsync(e => e.Id == eventId && !e.IsDeleted);
+            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
+
             if (eventEntity == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
             bool isCreator = (eventEntity.UserId == userId);
-            bool isAttendee = await _eventRepository.IsUserJoinedEventAsync(eventId, userId);
+            bool isAttendee = await _eventRepository.IsUserJoinedEventAsync(
+                eventId,
+                userId,
+                cancellationToken: cancellationToken);
 
             if (!isCreator && !isAttendee)
             {
@@ -64,7 +74,10 @@ namespace UniVibe.Application.Services
                 throw new BadRequestException(_localizer["Event_ChatEnded"]?.Value ?? _localizer["Event_ChatNotAvailable"].Value);
             }
 
-            var lastMessage = await _eventMessageRepository.GetLastMessageByEventIdAsync(eventId, userId);
+            var lastMessage = await _eventMessageRepository.GetLastMessageByEventIdAsync(
+                eventId,
+                userId,
+                cancellationToken: cancellationToken);
 
             if (lastMessage != null)
             {
@@ -82,35 +95,52 @@ namespace UniVibe.Application.Services
                 Content = request.Content.Trim()
             };
 
-            await _eventMessageRepository.AddAsync(message);
-            await _unitOfWork.SaveChangesAsync();
+            await _eventMessageRepository.AddAsync(message, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            var savedMessageWithUser = await _eventMessageRepository.GetByIdWithUserAsync(message.Id);
+            var savedMessageWithUser = await _eventMessageRepository.GetByIdWithUserAsync(
+                message.Id,
+                cancellationToken: cancellationToken);
 
             var response = _mapper.Map<EventMessageResponse>(savedMessageWithUser);
 
             return response;
         }
 
-        public async Task<List<EventMessageResponse>> GetMessagesAsync(Guid eventId, Guid userId, int pageNumber, int pageSize)
+        public async Task<List<EventMessageResponse>> GetMessagesAsync(
+            Guid eventId,
+            Guid userId,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
         {
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1) pageSize = 20;
             if (pageSize > 100) pageSize = 100;
 
-            var eventEntity = await _eventRepository.FirstOrDefaultAsync(e => e.Id == eventId && !e.IsDeleted);
+            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
+                e => e.Id == eventId && !e.IsDeleted,
+                cancellationToken: cancellationToken);
+
             if (eventEntity == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
             bool isCreator = (eventEntity.UserId == userId);
-            bool isAttendee = await _eventRepository.IsUserJoinedEventAsync(eventId, userId);
+            bool isAttendee = await _eventRepository.IsUserJoinedEventAsync(
+                eventId,
+                userId,
+                cancellationToken: cancellationToken);
 
             if (!isCreator && !isAttendee)
             {
                 throw new ForbiddenException(_localizer["Event_ChatAccessDenied"].Value);
             }
 
-            var messages = await _eventMessageRepository.GetMessagesByEventIdAsync(eventId, pageNumber, pageSize);
+            var messages = await _eventMessageRepository.GetMessagesByEventIdAsync(
+                eventId,
+                pageNumber,
+                pageSize,
+                cancellationToken: cancellationToken);
 
             return _mapper.Map<List<EventMessageResponse>>(messages);
         }

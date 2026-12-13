@@ -11,7 +11,6 @@ using UniVibe.Domain.Entities;
 
 namespace UniVibe.Application.Services
 {
-
     public sealed class FeedbackService : IFeedbackService
     {
         private readonly IFeedbackRepository _feedbackRepository;
@@ -34,17 +33,24 @@ namespace UniVibe.Application.Services
             _createFeedbackValidator = createFeedbackValidator;
         }
 
-        public async Task<List<FeedbackResponseDto>> GetAllFeedbacksAsync()
+        public async Task<List<FeedbackResponseDto>> GetAllFeedbacksAsync(
+            CancellationToken cancellationToken = default)
         {
-            var feedbacks = await _feedbackRepository.GetAllFeedbacksWithUserAsync();
+            var feedbacks = await _feedbackRepository.GetAllFeedbacksWithUserAsync(cancellationToken);
             return _mapper.Map<List<FeedbackResponseDto>>(feedbacks);
         }
 
-        public async Task<string> CreateFeedbackAsync(Guid userId, CreateFeedbackDto dto)
+        public async Task<string> CreateFeedbackAsync(
+            Guid userId,
+            CreateFeedbackDto dto,
+            CancellationToken cancellationToken = default)
         {
             await _createFeedbackValidator.ValidateAndThrowCustomAsync(dto);
 
-            var todayCount = await _feedbackRepository.GetTodayFeedbackCountByUserIdAsync(userId);
+            var todayCount = await _feedbackRepository.GetTodayFeedbackCountByUserIdAsync(
+                userId,
+                cancellationToken);
+
             if (todayCount >= 2)
                 throw new BadRequestException(_localizer["Res_Feedback_DailyLimitExceeded"].Value);
 
@@ -56,22 +62,27 @@ namespace UniVibe.Application.Services
                 IsResolved = false
             };
 
-            await _feedbackRepository.AddAsync(feedback);
-            await _unitOfWork.SaveChangesAsync();
+            await _feedbackRepository.AddAsync(feedback, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_Feedback_Created"].Value;
         }
 
-        public async Task<string> ResolveFeedbackAsync(Guid feedbackId)
+        public async Task<string> ResolveFeedbackAsync(
+            Guid feedbackId,
+            CancellationToken cancellationToken = default)
         {
-            var feedback = await _feedbackRepository.GetFeedbackWithUserByIdAsync(feedbackId, trackChanges: true);
+            var feedback = await _feedbackRepository.GetFeedbackWithUserByIdAsync(
+                feedbackId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (feedback == null)
                 throw new NotFoundException(_localizer["Res_Feedback_NotFound"].Value);
 
             feedback.IsResolved = true;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_Feedback_Resolved"].Value;
         }

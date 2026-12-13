@@ -55,12 +55,14 @@ namespace UniVibe.Infrastructure.Persistence.Context
             modelBuilder.Entity<Department>().HasQueryFilter(d => !d.IsDeleted);
             modelBuilder.Entity<Feedback>().HasQueryFilter(f => !f.IsDeleted);
             modelBuilder.Entity<EventMessage>().HasQueryFilter(em => !em.IsDeleted);
+            modelBuilder.Entity<PendingUser>().HasQueryFilter(pu => !pu.IsDeleted);
+            modelBuilder.Entity<AcademicDirectory>().HasQueryFilter(ad => !ad.IsDeleted);
 
             modelBuilder.Entity<Faculty>()
-            .HasOne(f => f.University)
-            .WithMany(u => u.Faculties)
-            .HasForeignKey(f => f.UniversityId)
-            .OnDelete(DeleteBehavior.Restrict);
+                .HasOne(f => f.University)
+                .WithMany(u => u.Faculties)
+                .HasForeignKey(f => f.UniversityId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<University>(entity =>
             {
@@ -93,10 +95,10 @@ namespace UniVibe.Infrastructure.Persistence.Context
                 entity.Property(u => u.Username).HasMaxLength(20).IsRequired();
                 entity.HasIndex(u => u.Username)
                       .IsUnique()
-                       .HasFilter(@"""IsDeleted"" = false");
+                      .HasFilter(@"""IsDeleted"" = false");
                 entity.HasIndex(u => u.Email)
-                    .IsUnique()
-                    .HasFilter(@"""IsDeleted"" = false");
+                      .IsUnique()
+                      .HasFilter(@"""IsDeleted"" = false");
 
                 entity.HasOne(u => u.Department)
                       .WithMany(d => d.Users)
@@ -125,7 +127,9 @@ namespace UniVibe.Infrastructure.Persistence.Context
             {
                 entity.HasKey(ea => ea.Id);
 
-                entity.HasIndex(ea => new { ea.EventId, ea.UserId }).IsUnique();
+                entity.HasIndex(ea => new { ea.EventId, ea.UserId })
+                      .IsUnique()
+                      .HasFilter(@"""IsDeleted"" = false");
 
                 entity.HasOne(ea => ea.Event)
                       .WithMany(e => e.Attendees)
@@ -148,6 +152,7 @@ namespace UniVibe.Infrastructure.Persistence.Context
                       .HasForeignKey(f => f.UserId)
                       .OnDelete(DeleteBehavior.Cascade);
             });
+
             modelBuilder.Entity<EventMessage>(entity =>
             {
                 entity.Property(em => em.Content).HasMaxLength(1000).IsRequired();
@@ -165,6 +170,7 @@ namespace UniVibe.Infrastructure.Persistence.Context
                       .HasForeignKey(em => em.UserId)
                       .OnDelete(DeleteBehavior.Restrict);
             });
+
             modelBuilder.Entity<AcademicDirectory>(entity =>
             {
                 entity.HasKey(a => a.Id);
@@ -174,7 +180,8 @@ namespace UniVibe.Infrastructure.Persistence.Context
                       .HasMaxLength(256);
 
                 entity.HasIndex(a => a.Email)
-                      .IsUnique();
+                      .IsUnique()
+                      .HasFilter(@"""IsDeleted"" = false");
 
                 entity.Property(a => a.Title)
                       .IsRequired()

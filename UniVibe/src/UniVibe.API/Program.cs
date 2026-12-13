@@ -35,7 +35,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRequestLocalization();
-app.UseCors("AllowAll");
+app.UseCors("FrontendPolicy");
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
@@ -50,7 +50,7 @@ using (var scope = app.Services.CreateScope())
 
     recurringJobManager.AddOrUpdate<IEventBackgroundService>(
         "check-completed-events",
-        service => service.CheckAndUpdateCompletedEventsAsync(),
+        service => service.CheckAndUpdateCompletedEventsAsync(CancellationToken.None),
         "*/15 * * * *"
     );
 }

@@ -97,7 +97,7 @@ namespace UniVibe.UnitTests.Services
                 Password = "Password123"
             };
 
-            _userRepoMock.Setup(r => r.GetByEmailIncludingDeletedAsync(request.Email, It.IsAny<bool>()))
+            _userRepoMock.Setup(r => r.GetByEmailIncludingDeletedAsync(request.Email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((User?)null);
 
             _localizerMock.Setup(l => l["Auth_InvalidCredentials"])
@@ -119,7 +119,7 @@ namespace UniVibe.UnitTests.Services
             };
             var user = new User { Email = request.Email, PasswordHash = "hashed_pass", IsActive = true };
 
-            _userRepoMock.Setup(r => r.GetByEmailIncludingDeletedAsync(request.Email, It.IsAny<bool>()))
+            _userRepoMock.Setup(r => r.GetByEmailIncludingDeletedAsync(request.Email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(user);
 
             _passwordHasherMock.Setup(p => p.Verify(request.Password, user.PasswordHash))
@@ -159,7 +159,8 @@ namespace UniVibe.UnitTests.Services
 
             _pendingUserRepoMock.Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<PendingUser, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(pendingUser);
 
             var result = await _authService.VerifyTokenAsync(token);
@@ -189,8 +190,8 @@ namespace UniVibe.UnitTests.Services
                 username: "ogrenci1");
 
             User? capturedUser = null;
-            _userRepoMock.Setup(r => r.AddAsync(It.IsAny<User>()))
-                .Callback<User>(u => capturedUser = u)
+            _userRepoMock.Setup(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+                .Callback<User, CancellationToken>((u, _) => capturedUser = u)
                 .Returns(Task.CompletedTask);
 
             var request = new RegisterCompleteRequest
@@ -213,7 +214,7 @@ namespace UniVibe.UnitTests.Services
             capturedUser!.Role.Should().Be(UserRole.Student);
             capturedUser.Grade.Should().Be(GradeLevel.UcuncuSinif);
             capturedUser.Title.Should().BeNull();
-            _universityRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<Expression<Func<University, bool>>?>(), It.IsAny<bool>()), Times.Once);
+            _universityRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<Expression<Func<University, bool>>?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _ = universityId;
         }
@@ -241,7 +242,7 @@ namespace UniVibe.UnitTests.Services
             Func<Task> act = async () => await _authService.CompleteRegistrationAsync(request);
 
             await act.Should().ThrowAsync<BadRequestException>();
-            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -254,12 +255,12 @@ namespace UniVibe.UnitTests.Services
             _academicDirectoryRepositoryMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<AcademicDirectory, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((AcademicDirectory?)null);
 
             User? capturedUser = null;
-            _userRepoMock.Setup(r => r.AddAsync(It.IsAny<User>()))
-                .Callback<User>(u => capturedUser = u)
+            _userRepoMock.Setup(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+                .Callback<User, CancellationToken>((u, _) => capturedUser = u)
                 .Returns(Task.CompletedTask);
 
             var request = new RegisterCompleteRequest
@@ -294,7 +295,8 @@ namespace UniVibe.UnitTests.Services
             _pendingUserRepoMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<PendingUser, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PendingUser
                 {
                     Email = email,
@@ -303,10 +305,10 @@ namespace UniVibe.UnitTests.Services
                     ExpiryDate = DateTime.UtcNow.AddMinutes(10)
                 });
 
-            _userRepoMock.Setup(r => r.IsUsernameTakenAsync(username))
+            _userRepoMock.Setup(r => r.IsUsernameTakenAsync(username, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
 
-            _universityRepositoryMock .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<University, bool>>?>(), It.IsAny<bool>())) .ReturnsAsync(new List<University>
+            _universityRepositoryMock .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<University, bool>>?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())) .ReturnsAsync(new List<University>
                 {
                     new University
                     {
@@ -320,7 +322,8 @@ namespace UniVibe.UnitTests.Services
             _departmentRepoMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<Department, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Department
                 {
                     Id = departmentId,
@@ -330,7 +333,8 @@ namespace UniVibe.UnitTests.Services
             _facultyRepositoryMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<Faculty, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Faculty
                 {
                     Id = facultyId,
@@ -353,7 +357,8 @@ namespace UniVibe.UnitTests.Services
         {
             _pendingUserRepoMock.Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<PendingUser, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync((PendingUser?)null);
         }
         [Fact]
@@ -363,7 +368,7 @@ namespace UniVibe.UnitTests.Services
             var request = new RegisterInitRequest { Email = email };
 
             _userRepoMock
-                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>()))
+                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User
                 {
                     Email = email,
@@ -378,7 +383,7 @@ namespace UniVibe.UnitTests.Services
                 .WithMessage("Auth_Suspended");
 
             _pendingUserRepoMock.Verify(
-                r => r.AddAsync(It.IsAny<PendingUser>()),
+                r => r.AddAsync(It.IsAny<PendingUser>(), It.IsAny<CancellationToken>()),
                 Times.Never);
         }
 
@@ -389,7 +394,7 @@ namespace UniVibe.UnitTests.Services
             var request = new RegisterInitRequest { Email = email };
 
             _userRepoMock
-                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>()))
+                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User
                 {
                     Email = email,
@@ -403,7 +408,7 @@ namespace UniVibe.UnitTests.Services
                 .WithMessage("Auth_BannedByAdmin");
 
             _emailServiceMock.Verify(
-                e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+                e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
                 Times.Never);
         }
 
@@ -416,7 +421,8 @@ namespace UniVibe.UnitTests.Services
             _pendingUserRepoMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<PendingUser, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PendingUser
                 {
                     Email = email,
@@ -426,11 +432,11 @@ namespace UniVibe.UnitTests.Services
                 });
 
             _userRepoMock
-                .Setup(r => r.IsUsernameTakenAsync("yenikullanici"))
+                .Setup(r => r.IsUsernameTakenAsync("yenikullanici", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
 
             _userRepoMock
-                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>()))
+                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User
                 {
                     Email = email,
@@ -455,7 +461,7 @@ namespace UniVibe.UnitTests.Services
             await act.Should().ThrowAsync<ConflictException>()
                 .WithMessage("Auth_EmailAlreadyActive");
 
-            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
@@ -468,7 +474,8 @@ namespace UniVibe.UnitTests.Services
             _pendingUserRepoMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<Expression<Func<PendingUser, bool>>>(),
-                    It.IsAny<bool>()))
+                    It.IsAny<bool>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PendingUser
                 {
                     Email = email,
@@ -478,11 +485,11 @@ namespace UniVibe.UnitTests.Services
                 });
 
             _userRepoMock
-                .Setup(r => r.IsUsernameTakenAsync("askidakullanici"))
+                .Setup(r => r.IsUsernameTakenAsync("askidakullanici", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
 
             _userRepoMock
-                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>()))
+                .Setup(r => r.GetByEmailIncludingDeletedAsync(email, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new User
                 {
                     Email = email,
@@ -508,7 +515,7 @@ namespace UniVibe.UnitTests.Services
             await act.Should().ThrowAsync<BadRequestException>()
                 .WithMessage("Auth_Suspended");
 
-            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
         }
         [Fact]
         public async Task ResetPasswordAsync_WhenValidRequest_ShouldClearRefreshTokenAndExpiry()
@@ -531,7 +538,8 @@ namespace UniVibe.UnitTests.Services
             _userRepoMock
                 .Setup(r => r.FirstOrDefaultAsync(
                     It.IsAny<System.Linq.Expressions.Expression<Func<User, bool>>>(),
-                    true))
+                    true,
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(user);
 
             _passwordHasherMock

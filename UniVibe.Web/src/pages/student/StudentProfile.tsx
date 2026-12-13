@@ -191,18 +191,32 @@ export default function StudentProfile() {
     formData.append("profileImage", file);
 
     try {
-      const response = (await api.post("/users/profile/picture", formData, {
+      const response = await api.post("/users/profile/picture", formData, {
         headers: { "Content-Type": "multipart/form-data" },
-      })) as unknown;
-      const url =
-        typeof response === "string"
-          ? response
-          : (response as { data?: string }).data;
-      const profilePictureUrl = `${url}?t=${Date.now()}`;
-      setProfile((current) =>
-        current ? { ...current, profilePictureUrl } : current,
-      );
-      currentUser.patch({ profilePictureUrl });
+      });
+
+      // Diğer endpoint'lerde kullandığın unwrap yardımcısıyla veriyi aç
+      const unwrapped = unwrap<string | Record<string, unknown>>(response);
+      const rawUrl =
+        typeof unwrapped === "string"
+          ? unwrapped
+          : ((unwrapped?.profilePictureUrl as string | undefined) ??
+            (unwrapped?.url as string | undefined) ??
+            (unwrapped?.data as string | undefined));
+
+      if (rawUrl) {
+        const separator = rawUrl.includes("?") ? "&" : "?";
+        const profilePictureUrl = `${rawUrl}${separator}t=${Date.now()}`;
+        setProfile((current) =>
+          current ? { ...current, profilePictureUrl } : current,
+        );
+        currentUser.patch({ profilePictureUrl });
+      } else {
+        // Backend URL döndürmüyorsa (sadece 200 OK dönüyorsa) profili sunucudan tazele
+        await fetchProfile();
+        await currentUser.load();
+      }
+
       toast.success(t("UI_PhotoUpdated"));
     } catch (error) {
       toast.error(getErrorMessage(error) || t("Student_PhotoUploadError"));

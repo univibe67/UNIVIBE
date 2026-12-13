@@ -34,25 +34,31 @@ namespace UniVibe.API.Controllers
 
         [HttpPost("login")]
         [EnableRateLimiting("LoginLimit")]
-        public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
+        public async Task<IActionResult> Login(
+            [FromBody] LoginRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var result = await _authService.LoginAsync(request);
+            var result = await _authService.LoginAsync(request, cancellationToken);
             return Ok(ApiResponse<LoginResponse>.Success(result));
         }
 
         [HttpPost("register/init")]
         [EnableRateLimiting("StrictAuthLimit")]
-        public async Task<IActionResult> InitiateRegistration([FromBody] RegisterInitRequest request)
+        public async Task<IActionResult> InitiateRegistration(
+            [FromBody] RegisterInitRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var message = await _authService.InitiateRegistrationAsync(request);
+            var message = await _authService.InitiateRegistrationAsync(request, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpGet("tokens/verification")]
         [EnableRateLimiting("StrictAuthLimit")]
-        public async Task<IActionResult> VerifyToken([FromQuery] string token)
+        public async Task<IActionResult> VerifyToken(
+            [FromQuery] string token,
+            CancellationToken cancellationToken = default)
         {
-            var isValid = await _authService.VerifyTokenAsync(token);
+            var isValid = await _authService.VerifyTokenAsync(token, cancellationToken);
 
             if (!isValid)
                 return BadRequest(ApiResponse<string>.Fail(_localization["Res_Auth_TokenInvalid"].Value));
@@ -62,25 +68,32 @@ namespace UniVibe.API.Controllers
 
         [HttpPost("register/completion")]
         [EnableRateLimiting("StrictAuthLimit")]
-        public async Task<IActionResult> CompleteRegistration([FromBody] RegisterCompleteRequest request)
+        public async Task<IActionResult> CompleteRegistration(
+            [FromBody] RegisterCompleteRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var result = await _authService.CompleteRegistrationAsync(request);
+            var result = await _authService.CompleteRegistrationAsync(request, cancellationToken);
             return Ok(ApiResponse<LoginResponse>.Success(result));
         }
 
         [HttpPost("tokens/refresh")]
-        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
+        public async Task<IActionResult> RefreshToken(
+            [FromBody] RefreshTokenRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var result = await _authService.RefreshTokenAsync(request);
+            var result = await _authService.RefreshTokenAsync(request, cancellationToken);
             return Ok(ApiResponse<LoginResponse>.Success(result));
         }
 
         [HttpGet("verification/redirect")]
-        public async Task<IActionResult> VerifyRedirect([FromQuery] string token, [FromQuery] string? redirectUrl)
+        public async Task<IActionResult> VerifyRedirect(
+            [FromQuery] string token,
+            [FromQuery] string? redirectUrl,
+            CancellationToken cancellationToken = default)
         {
             try
             {
-                string linkToOpen = await _authService.GetVerificationRedirectUrlAsync(token, redirectUrl);
+                string linkToOpen = await _authService.GetVerificationRedirectUrlAsync(token, redirectUrl, cancellationToken);
 
                 string title = _localization["Auth_RedirectTitle"].Value ?? "UniVibe'a Yönlendiriliyorsunuz";
                 string message = _localization["Auth_RedirectMessage"].Value ?? "E-posta adresiniz başarıyla doğrulandı! Kayıt işlemini tamamlamak için aşağıdaki butona tıklayın.";
@@ -105,24 +118,30 @@ namespace UniVibe.API.Controllers
 
         [HttpPost("password/forgot")]
         [EnableRateLimiting("StrictAuthLimit")]
-        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+        public async Task<IActionResult> ForgotPassword(
+            [FromBody] ForgotPasswordRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var message = await _authService.ForgotPasswordAsync(request);
+            var message = await _authService.ForgotPasswordAsync(request, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpPost("password/reset")]
         [EnableRateLimiting("StrictAuthLimit")]
-        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+        public async Task<IActionResult> ResetPassword(
+            [FromBody] ResetPasswordRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var message = await _authService.ResetPasswordAsync(request);
+            var message = await _authService.ResetPasswordAsync(request, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpGet("registration/details")]
-        public async Task<IActionResult> GetRegistrationDetails([FromQuery] string token)
+        public async Task<IActionResult> GetRegistrationDetails(
+            [FromQuery] string token,
+            CancellationToken cancellationToken = default)
         {
-            var result = await _authService.GetRegistrationDetailsByTokenAsync(token);
+            var result = await _authService.GetRegistrationDetailsByTokenAsync(token, cancellationToken);
             return Ok(ApiResponse<RegistrationDetailsResponse>.Success(result));
         }
 

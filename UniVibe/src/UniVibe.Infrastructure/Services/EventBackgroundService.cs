@@ -36,7 +36,7 @@ namespace UniVibe.Infrastructure.Services
         }
 
         [DisableConcurrentExecution(timeoutInSeconds: 300)]
-        public async Task CheckAndUpdateCompletedEventsAsync()
+        public async Task CheckAndUpdateCompletedEventsAsync(CancellationToken cancellationToken = default)
         {
             var culture = new CultureInfo("tr-TR");
             CultureInfo.CurrentCulture = culture;
@@ -44,26 +44,26 @@ namespace UniVibe.Infrastructure.Services
 
             var utcNow = DateTime.UtcNow;
 
-            await CompleteExpiredEventsAsync(utcNow);
-            await RejectExpiredPendingEventsAsync(utcNow);
-            await DispatchUpcomingEventRemindersAsync(utcNow);
+            await CompleteExpiredEventsAsync(utcNow, cancellationToken);
+            await RejectExpiredPendingEventsAsync(utcNow, cancellationToken);
+            await DispatchUpcomingEventRemindersAsync(utcNow, cancellationToken);
         }
 
-        private async Task CompleteExpiredEventsAsync(DateTime utcNow)
+        private async Task CompleteExpiredEventsAsync(DateTime utcNow, CancellationToken cancellationToken)
         {
             var threshold = utcNow.AddHours(-CompletionDelayHours);
 
             var expiredEvents = await _context.Events
                 .Include(e => e.User)
                 .Where(e => e.EventDate < threshold && e.Status == EventStatus.Approved)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
             foreach (var ev in expiredEvents)
             {
                 ev.Status = EventStatus.Completed;
                 ev.UpdatedAt = utcNow;
 
-                await _context.SaveChangesAsync();
+                await _context.SaveChangesAsync(cancellationToken);
 
                 if (ev.User != null && !string.IsNullOrWhiteSpace(ev.User.Email))
                 {
@@ -78,11 +78,11 @@ namespace UniVibe.Infrastructure.Services
             }
         }
 
-        private async Task RejectExpiredPendingEventsAsync(DateTime utcNow)
+        private async Task RejectExpiredPendingEventsAsync(DateTime utcNow, CancellationToken cancellationToken)
         {
             var expiredPendingEvents = await _context.Events
                 .Where(e => e.Status == EventStatus.Pending && e.EventDate < utcNow)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
             if (expiredPendingEvents.Count == 0)
                 return;
@@ -94,10 +94,10 @@ namespace UniVibe.Infrastructure.Services
                 pendingEv.UpdatedAt = utcNow;
             }
 
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
-        private async Task DispatchUpcomingEventRemindersAsync(DateTime utcNow)
+        private async Task DispatchUpcomingEventRemindersAsync(DateTime utcNow, CancellationToken cancellationToken)
         {
             var reminderWindowEnd = utcNow.AddHours(ReminderLeadHours);
 
@@ -109,7 +109,7 @@ namespace UniVibe.Infrastructure.Services
                             e.EventDate > utcNow &&
                             e.Status == EventStatus.Approved &&
                             !e.IsReminderSent)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
             if (upcomingEvents.Count == 0)
                 return;
@@ -125,7 +125,7 @@ namespace UniVibe.Infrastructure.Services
 
                 ev.IsReminderSent = true;
                 ev.UpdatedAt = utcNow;
-                await _context.SaveChangesAsync();
+                await _context.SaveChangesAsync(cancellationToken);
 
                 if (ev.User != null && !string.IsNullOrWhiteSpace(ev.User.Email))
                 {
@@ -176,7 +176,8 @@ namespace UniVibe.Infrastructure.Services
         {
             try
             {
-                _backgroundJobClient.Enqueue<IEmailService>(service => service.SendEmailAsync(to, subject, body));
+                _backgroundJobClient.Enqueue<IEmailService>(
+                    service => service.SendEmailAsync(to, subject, body, CancellationToken.None));
             }
             catch (Exception ex)
             {

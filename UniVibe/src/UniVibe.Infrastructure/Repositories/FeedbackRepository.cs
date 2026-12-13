@@ -9,16 +9,19 @@ namespace UniVibe.Infrastructure.Repositories
     {
         public FeedbackRepository(UniVibeDbContext context) : base(context) { }
 
-        public async Task<List<Feedback>> GetAllFeedbacksWithUserAsync()
+        public async Task<List<Feedback>> GetAllFeedbacksWithUserAsync(CancellationToken cancellationToken = default)
         {
             return await _context.Set<Feedback>()
                 .AsNoTracking()
                 .Include(f => f.User)
                 .OrderByDescending(f => f.CreatedAt)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
         }
 
-        public async Task<Feedback?> GetFeedbackWithUserByIdAsync(Guid id, bool trackChanges = false)
+        public async Task<Feedback?> GetFeedbackWithUserByIdAsync(
+            Guid id,
+            bool trackChanges = false,
+            CancellationToken cancellationToken = default)
         {
             var query = _context.Set<Feedback>()
                 .Include(f => f.User)
@@ -29,14 +32,17 @@ namespace UniVibe.Infrastructure.Repositories
                 query = query.AsNoTracking();
             }
 
-            return await query.FirstOrDefaultAsync(f => f.Id == id);
+            return await query.FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
         }
-        public async Task<int> GetTodayFeedbackCountByUserIdAsync(Guid userId)
+
+        public async Task<int> GetTodayFeedbackCountByUserIdAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var todayUtc = DateTime.UtcNow.Date; 
+            var todayUtc = DateTime.UtcNow.Date;
 
             return await _context.Set<Feedback>()
-                .CountAsync(f => f.UserId == userId && f.CreatedAt >= todayUtc && !f.IsDeleted);
+                .CountAsync(f => f.UserId == userId && f.CreatedAt >= todayUtc && !f.IsDeleted, cancellationToken);
         }
     }
 }

@@ -17,9 +17,9 @@ namespace UniVibe.Infrastructure.Repositories
             _dbSet = _context.Set<T>();
         }
 
-        public async Task AddAsync(T entity)
+        public async Task AddAsync(T entity, CancellationToken cancellationToken = default)
         {
-            await _dbSet.AddAsync(entity);
+            await _dbSet.AddAsync(entity, cancellationToken);
         }
 
         public void Delete(T entity)
@@ -32,12 +32,15 @@ namespace UniVibe.Infrastructure.Repositories
             _dbSet.Update(entity);
         }
 
-        public async Task<T?> GetAsync(Expression<Func<T, bool>> filter)
+        public async Task<T?> GetAsync(Expression<Func<T, bool>> filter, CancellationToken cancellationToken = default)
         {
-            return await _dbSet.SingleOrDefaultAsync(filter);
+            return await _dbSet.SingleOrDefaultAsync(filter, cancellationToken);
         }
 
-        public async Task<List<T>> GetAllAsync(Expression<Func<T, bool>>? filter = null, bool trackChanges = false)
+        public async Task<List<T>> GetAllAsync(
+            Expression<Func<T, bool>>? filter = null,
+            bool trackChanges = false,
+            CancellationToken cancellationToken = default)
         {
             IQueryable<T> query = _dbSet;
 
@@ -51,21 +54,24 @@ namespace UniVibe.Infrastructure.Repositories
                 query = query.Where(filter);
             }
 
-            return await query.ToListAsync();
+            return await query.ToListAsync(cancellationToken);
         }
 
-        public async Task<T?> FirstOrDefaultAsync(Expression<Func<T, bool>> predicate, bool trackChanges = false)
+        public async Task<T?> FirstOrDefaultAsync(
+            Expression<Func<T, bool>> predicate,
+            bool trackChanges = false,
+            CancellationToken cancellationToken = default)
         {
             IQueryable<T> query = _dbSet;
             if (!trackChanges)
                 query = query.AsNoTracking();
 
-            return await query.FirstOrDefaultAsync(predicate);
+            return await query.FirstOrDefaultAsync(predicate, cancellationToken);
         }
 
-        public async Task<bool> AnyAsync(Expression<Func<T, bool>> predicate)
+        public async Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default)
         {
-            return await _dbSet.AnyAsync(predicate);
+            return await _dbSet.AnyAsync(predicate, cancellationToken);
         }
 
         public IQueryable<T> AsQueryable()

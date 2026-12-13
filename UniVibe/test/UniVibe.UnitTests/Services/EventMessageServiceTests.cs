@@ -55,15 +55,15 @@ namespace UniVibe.UnitTests.Services
             };
 
             _eventRepoMock
-                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
             _messageRepoMock
-                .Setup(r => r.GetLastMessageByEventIdAsync(eventId, userId))
+                .Setup(r => r.GetLastMessageByEventIdAsync(eventId, userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((EventMessage?)null);
 
             _messageRepoMock
-                .Setup(r => r.GetByIdWithUserAsync(It.IsAny<Guid>()))
+                .Setup(r => r.GetByIdWithUserAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new EventMessage { Id = Guid.NewGuid(), EventId = eventId, UserId = userId, Content = "Selam" });
 
             _mapperMock
@@ -73,7 +73,7 @@ namespace UniVibe.UnitTests.Services
             var result = await _sut.SendMessageAsync(eventId, userId, new SendMessageRequest("Selam"));
 
             result.Content.Should().Be("Selam");
-            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>()), Times.Once);
+            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>(), It.IsAny<CancellationToken>()), Times.Once);
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -96,13 +96,13 @@ namespace UniVibe.UnitTests.Services
             };
 
             _eventRepoMock
-                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
             Func<Task> act = async () => await _sut.SendMessageAsync(eventId, userId, new SendMessageRequest("Mesaj"));
 
             await act.Should().ThrowAsync<BadRequestException>();
-            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>()), Times.Never);
+            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -120,13 +120,13 @@ namespace UniVibe.UnitTests.Services
             };
 
             _eventRepoMock
-                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>()))
+                .Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Event, bool>>>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(evnt);
 
             Func<Task> act = async () => await _sut.SendMessageAsync(eventId, userId, new SendMessageRequest("Geç mesaj"));
 
             await act.Should().ThrowAsync<BadRequestException>();
-            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>()), Times.Never);
+            _messageRepoMock.Verify(r => r.AddAsync(It.IsAny<EventMessage>(), It.IsAny<CancellationToken>()), Times.Never);
         }
     }
 }

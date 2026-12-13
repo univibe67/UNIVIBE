@@ -60,7 +60,7 @@ namespace UniVibe.UnitTests.Services
                 new FeedbackResponseDto { Subject = "Test 1", Message = "Msg 1" }
             };
 
-            _feedbackRepoMock.Setup(r => r.GetAllFeedbacksWithUserAsync())
+            _feedbackRepoMock.Setup(r => r.GetAllFeedbacksWithUserAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(feedbacks);
 
             _mapperMock.Setup(m => m.Map<List<FeedbackResponseDto>>(feedbacks))
@@ -86,7 +86,7 @@ namespace UniVibe.UnitTests.Services
             var dto = new CreateFeedbackDto { Subject = "Bug", Message = "Error occurred" };
 
             // Günlük limit 2 ve kullanıcı zaten 2 tane atmış
-            _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId))
+            _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(2);
 
             _localizerMock.Setup(l => l["Res_Feedback_DailyLimitExceeded"])
@@ -107,7 +107,7 @@ namespace UniVibe.UnitTests.Services
             var dto = new CreateFeedbackDto { Subject = "Bug", Message = "Error occurred" };
 
             // Bugün hiç feedback atmamış (< 2)
-            _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId))
+            _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(0);
 
             _localizerMock.Setup(l => l["Res_Feedback_Created"])
@@ -118,8 +118,8 @@ namespace UniVibe.UnitTests.Services
 
             // Assert
             result.Should().Be("Geri bildirim oluşturuldu.");
-            _feedbackRepoMock.Verify(r => r.AddAsync(It.IsAny<Feedback>()), Times.Once);
-            _unitOfWorkMock.Verify(u => u.SaveChangesAsync(default), Times.Once);
+            _feedbackRepoMock.Verify(r => r.AddAsync(It.IsAny<Feedback>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         // ==========================================
@@ -131,7 +131,7 @@ namespace UniVibe.UnitTests.Services
             // Arrange
             var feedbackId = Guid.NewGuid();
 
-            _feedbackRepoMock.Setup(r => r.GetFeedbackWithUserByIdAsync(feedbackId, It.IsAny<bool>()))
+            _feedbackRepoMock.Setup(r => r.GetFeedbackWithUserByIdAsync(feedbackId, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Feedback?)null);
 
             _localizerMock.Setup(l => l["Res_Feedback_NotFound"])
@@ -151,7 +151,7 @@ namespace UniVibe.UnitTests.Services
             var feedbackId = Guid.NewGuid();
             var feedback = new Feedback { Id = feedbackId, IsResolved = false };
 
-            _feedbackRepoMock.Setup(r => r.GetFeedbackWithUserByIdAsync(feedbackId, It.IsAny<bool>()))
+            _feedbackRepoMock.Setup(r => r.GetFeedbackWithUserByIdAsync(feedbackId, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(feedback);
 
             _localizerMock.Setup(l => l["Res_Feedback_Resolved"])

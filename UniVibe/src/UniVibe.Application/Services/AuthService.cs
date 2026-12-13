@@ -75,15 +75,21 @@ namespace UniVibe.Application.Services
             _logger = logger;
         }
 
-        public async Task<LoginResponse> LoginAsync(LoginRequest request)
+        public async Task<LoginResponse> LoginAsync(
+            LoginRequest request,
+            CancellationToken cancellationToken = default)
         {
             var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
             var user = await _userRepository.FirstOrDefaultAsync(
                 u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted,
-                trackChanges: true);
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
-            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(normalizedEmail, trackChanges: true);
+            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(
+                normalizedEmail,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null)
                 throw new UnauthorizedException(_localizer["Auth_InvalidCredentials"].Value);
@@ -126,18 +132,23 @@ namespace UniVibe.Application.Services
             user.RefreshToken = refreshToken;
             user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(30);
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return new LoginResponse(token, refreshToken, user.Id, user.Role.ToString(), user.FirstName, user.LastName, user.ProfilePictureUrl);
         }
 
-        public async Task<string> InitiateRegistrationAsync(RegisterInitRequest request)
+        public async Task<string> InitiateRegistrationAsync(
+            RegisterInitRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _registerInitValidator.ValidateAndThrowCustomAsync(request);
 
             var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
-            var existingUser = await _userRepository.GetByEmailIncludingDeletedAsync(normalizedEmail, trackChanges: true);
+            var existingUser = await _userRepository.GetByEmailIncludingDeletedAsync(
+                normalizedEmail,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (existingUser != null)
             {
@@ -180,7 +191,10 @@ namespace UniVibe.Application.Services
                 }
             }
 
-            var existingPending = await _pendingUserRepository.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail);
+            var existingPending = await _pendingUserRepository.FirstOrDefaultAsync(
+                u => u.Email.ToLower() == normalizedEmail,
+                cancellationToken: cancellationToken);
+
             if (existingPending != null)
             {
                 _pendingUserRepository.Delete(existingPending);
@@ -195,8 +209,8 @@ namespace UniVibe.Application.Services
                 IsUsed = false
             };
 
-            await _pendingUserRepository.AddAsync(pendingUser);
-            await _unitOfWork.SaveChangesAsync();
+            await _pendingUserRepository.AddAsync(pendingUser, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             var httpContext = _httpContextAccessor.HttpContext;
             var userAgent = httpContext?.Request.Headers["User-Agent"].ToString().ToLower() ?? "";
@@ -234,14 +248,18 @@ namespace UniVibe.Application.Services
                 string template = _localizer["Auth_RegisterEmailBody"].Value;
                 string mailBody = string.Format(template, linkForEmail);
 
-                await _emailService.SendEmailAsync(normalizedEmail, subject, mailBody);
+                await _emailService.SendEmailAsync(normalizedEmail, subject, mailBody, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Kayıt doğrulama e-postası gönderilemedi. E-posta: {Email}, Hata: {ErrorMessage}", normalizedEmail, ex.Message);
 
                 _pendingUserRepository.Delete(pendingUser);
-                await _unitOfWork.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync(CancellationToken.None);
 
                 throw new BadRequestException(_localizer["Auth_EmailSendFailedGeneric"].Value);
             }
@@ -249,9 +267,14 @@ namespace UniVibe.Application.Services
             return _localizer["Res_Auth_LinkSent"].Value;
         }
 
-        public async Task<bool> VerifyTokenAsync(string token)
+        public async Task<bool> VerifyTokenAsync(
+            string token,
+            CancellationToken cancellationToken = default)
         {
-            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(u => u.Token == token && !u.IsUsed);
+            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(
+                u => u.Token == token && !u.IsUsed,
+                cancellationToken: cancellationToken);
+
             if (pendingUser == null || pendingUser.ExpiryDate < DateTime.UtcNow)
             {
                 return false;
@@ -259,27 +282,39 @@ namespace UniVibe.Application.Services
             return true;
         }
 
-        public async Task<LoginResponse> CompleteRegistrationAsync(RegisterCompleteRequest request)
+        public async Task<LoginResponse> CompleteRegistrationAsync(
+            RegisterCompleteRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _registerCompleteValidator.ValidateAndThrowCustomAsync(request);
 
             if (string.IsNullOrWhiteSpace(request.Token))
                 throw new BadRequestException(_localizer["Auth_InvalidToken"].Value);
 
-            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(u => u.Token == request.Token && !u.IsUsed);
+            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(
+                u => u.Token == request.Token && !u.IsUsed,
+                cancellationToken: cancellationToken);
+
             if (pendingUser == null)
                 throw new BadRequestException(_localizer["Auth_InvalidToken"].Value);
             if (pendingUser.ExpiryDate < DateTime.UtcNow)
                 throw new BadRequestException(_localizer["Auth_TokenExpired"].Value);
 
             var normalizedUsername = request.Username.Trim().ToLowerInvariant();
-            var isUsernameTaken = await _userRepository.IsUsernameTakenAsync(normalizedUsername);
+            var isUsernameTaken = await _userRepository.IsUsernameTakenAsync(
+                normalizedUsername,
+                cancellationToken: cancellationToken);
+
             if (isUsernameTaken)
                 throw new ConflictException(_localizer["Auth_UsernameTaken"].Value);
 
             var normalizedEmail = pendingUser.Email.Trim().ToLowerInvariant();
 
-            var existingUser = await _userRepository.GetByEmailIncludingDeletedAsync(normalizedEmail, trackChanges: true);
+            var existingUser = await _userRepository.GetByEmailIncludingDeletedAsync(
+                normalizedEmail,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
+
             if (existingUser != null)
             {
                 if (existingUser.IsBannedByAdmin)
@@ -326,7 +361,7 @@ namespace UniVibe.Application.Services
                 throw new BadRequestException(_localizer["Auth_InvalidEmailFormat"].Value);
 
             var emailDomain = emailParts[1];
-            var universities = await _universityRepository.GetAllAsync();
+            var universities = await _universityRepository.GetAllAsync(cancellationToken: cancellationToken);
 
             var studentUni = universities.FirstOrDefault(u =>
                 MatchesDomain(emailDomain, u.StudentEmailDomain, allowSubdomains: true));
@@ -339,11 +374,17 @@ namespace UniVibe.Application.Services
             if (matchedUniversity == null)
                 throw new BadRequestException(_localizer["Auth_InvalidEmailDomain"].Value);
 
-            var department = await _departmentRepository.FirstOrDefaultAsync(d => d.Id == request.DepartmentId);
+            var department = await _departmentRepository.FirstOrDefaultAsync(
+                d => d.Id == request.DepartmentId,
+                cancellationToken: cancellationToken);
+
             if (department == null)
                 throw new NotFoundException(_localizer["Auth_DepartmentNotFound"].Value);
 
-            var faculty = await _facultyRepository.FirstOrDefaultAsync(f => f.Id == department.FacultyId);
+            var faculty = await _facultyRepository.FirstOrDefaultAsync(
+                f => f.Id == department.FacultyId,
+                cancellationToken: cancellationToken);
+
             if (faculty == null || faculty.UniversityId != matchedUniversity.Id)
                 throw new BadRequestException(_localizer["Auth_DepartmentUniversityMismatch"].Value);
 
@@ -368,7 +409,8 @@ namespace UniVibe.Application.Services
             else
             {
                 var academicRecord = await _academicDirectoryRepository.FirstOrDefaultAsync(
-                    a => a.Email == normalizedEmail && a.UniversityId == matchedUniversity.Id && !a.IsDeleted);
+                    a => a.Email == normalizedEmail && a.UniversityId == matchedUniversity.Id && !a.IsDeleted,
+                    cancellationToken: cancellationToken);
 
                 if (academicRecord != null)
                 {
@@ -403,17 +445,22 @@ namespace UniVibe.Application.Services
                 RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(30)
             };
 
-            await _userRepository.AddAsync(newUser);
+            await _userRepository.AddAsync(newUser, cancellationToken);
             _pendingUserRepository.Delete(pendingUser);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             var accessToken = _tokenService.GenerateToken(newUser);
             return new LoginResponse(accessToken, newUser.RefreshToken, newUser.Id, newUser.Role.ToString(), newUser.FirstName, newUser.LastName, newUser.ProfilePictureUrl);
         }
 
-        public async Task<LoginResponse> RefreshTokenAsync(RefreshTokenRequest request)
+        public async Task<LoginResponse> RefreshTokenAsync(
+            RefreshTokenRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.RefreshToken == request.RefreshToken, trackChanges: true);
+            var user = await _userRepository.FirstOrDefaultAsync(
+                u => u.RefreshToken == request.RefreshToken,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
                 throw new UnauthorizedException(_localizer["Auth_SessionExpired"].Value);
@@ -427,12 +474,14 @@ namespace UniVibe.Application.Services
             user.RefreshToken = newRefreshToken;
             user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(30);
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return new LoginResponse(newAccessToken, newRefreshToken, user.Id, user.Role.ToString(), user.FirstName, user.LastName, user.ProfilePictureUrl);
         }
 
-        public async Task<string> ForgotPasswordAsync(ForgotPasswordRequest request)
+        public async Task<string> ForgotPasswordAsync(
+            ForgotPasswordRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _forgotPasswordValidator.ValidateAndThrowCustomAsync(request);
 
@@ -440,9 +489,13 @@ namespace UniVibe.Application.Services
 
             var user = await _userRepository.FirstOrDefaultAsync(
                 u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted,
-                trackChanges: true);
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
-            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(normalizedEmail, trackChanges: true);
+            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(
+                normalizedEmail,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user != null)
             {
@@ -450,7 +503,7 @@ namespace UniVibe.Application.Services
                 user.PasswordResetToken = resetToken;
                 user.ResetTokenExpires = DateTime.UtcNow.AddMinutes(15);
 
-                await _unitOfWork.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
 
                 var defaultWebUrl = _configuration["WebBaseUrl"] ?? "https://univibe-three.vercel.app";
                 var resetLink = $"{defaultWebUrl}/reset-password?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(resetToken)}";
@@ -461,7 +514,11 @@ namespace UniVibe.Application.Services
 
                 try
                 {
-                    await _emailService.SendEmailAsync(user.Email, subject, mailBody);
+                    await _emailService.SendEmailAsync(user.Email, subject, mailBody, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -473,7 +530,9 @@ namespace UniVibe.Application.Services
             return _localizer["Auth_ResetLinkSent"].Value;
         }
 
-        public async Task<string> ResetPasswordAsync(ResetPasswordRequest request)
+        public async Task<string> ResetPasswordAsync(
+            ResetPasswordRequest request,
+            CancellationToken cancellationToken = default)
         {
             await _resetPasswordValidator.ValidateAndThrowCustomAsync(request);
 
@@ -484,9 +543,13 @@ namespace UniVibe.Application.Services
 
             var user = await _userRepository.FirstOrDefaultAsync(
                 u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted,
-                trackChanges: true);
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
-            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(normalizedEmail, trackChanges: true);
+            user ??= await _userRepository.GetByEmailIncludingDeletedAsync(
+                normalizedEmail,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null || user.PasswordResetToken != request.Token || user.ResetTokenExpires < DateTime.UtcNow)
             {
@@ -516,14 +579,19 @@ namespace UniVibe.Application.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiryTime = null;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Auth_PasswordResetSuccessful"].Value;
         }
 
-        public async Task<string> GetVerificationRedirectUrlAsync(string token, string? redirectUrl = null)
+        public async Task<string> GetVerificationRedirectUrlAsync(
+            string token,
+            string? redirectUrl = null,
+            CancellationToken cancellationToken = default)
         {
-            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(u => u.Token == token && !u.IsUsed);
+            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(
+                u => u.Token == token && !u.IsUsed,
+                cancellationToken: cancellationToken);
 
             if (pendingUser == null || pendingUser.ExpiryDate < DateTime.UtcNow)
             {
@@ -539,9 +607,14 @@ namespace UniVibe.Application.Services
             return $"{chosenTarget}{separator}token={Uri.EscapeDataString(token)}";
         }
 
-        public async Task<RegistrationDetailsResponse> GetRegistrationDetailsByTokenAsync(string token)
+        public async Task<RegistrationDetailsResponse> GetRegistrationDetailsByTokenAsync(
+            string token,
+            CancellationToken cancellationToken = default)
         {
-            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(u => u.Token == token && !u.IsUsed);
+            var pendingUser = await _pendingUserRepository.FirstOrDefaultAsync(
+                u => u.Token == token && !u.IsUsed,
+                cancellationToken: cancellationToken);
+
             if (pendingUser == null || pendingUser.ExpiryDate < DateTime.UtcNow)
             {
                 throw new BadRequestException(_localizer["Auth_InvalidOrExpiredToken"].Value);
@@ -553,7 +626,7 @@ namespace UniVibe.Application.Services
                 throw new BadRequestException(_localizer["Auth_InvalidEmailFormat"].Value);
 
             var emailDomain = parts[1];
-            var universities = await _universityRepository.GetAllAsync();
+            var universities = await _universityRepository.GetAllAsync(cancellationToken: cancellationToken);
 
             var studentUni = universities.FirstOrDefault(u =>
                 MatchesDomain(emailDomain, u.StudentEmailDomain, allowSubdomains: true));
@@ -582,7 +655,10 @@ namespace UniVibe.Application.Services
 
                 if (!string.IsNullOrEmpty(facultyCode))
                 {
-                    var faculty = await _facultyRepository.FirstOrDefaultAsync(f => f.EmailSubDomain == facultyCode && f.UniversityId == matchedUniversity.Id);
+                    var faculty = await _facultyRepository.FirstOrDefaultAsync(
+                        f => f.EmailSubDomain == facultyCode && f.UniversityId == matchedUniversity.Id,
+                        cancellationToken: cancellationToken);
+
                     if (faculty != null)
                     {
                         facultyId = faculty.Id;
@@ -595,7 +671,8 @@ namespace UniVibe.Application.Services
                 isAcademicEmail = true;
 
                 var academicRecord = await _academicDirectoryRepository.FirstOrDefaultAsync(
-                    a => a.Email == email && a.UniversityId == matchedUniversity.Id && !a.IsDeleted);
+                    a => a.Email == email && a.UniversityId == matchedUniversity.Id && !a.IsDeleted,
+                    cancellationToken: cancellationToken);
 
                 if (academicRecord != null)
                 {
@@ -616,6 +693,7 @@ namespace UniVibe.Application.Services
                 lastName
             );
         }
+
         private static bool MatchesDomain(string emailDomain, string? configuredDomain, bool allowSubdomains)
         {
             if (string.IsNullOrWhiteSpace(configuredDomain))
@@ -627,6 +705,7 @@ namespace UniVibe.Application.Services
 
             return allowSubdomains && emailDomain.EndsWith($".{clean}", StringComparison.OrdinalIgnoreCase);
         }
+
         private string ResolveSafeRedirectTarget(string? redirectUrl, string fallbackUrl)
         {
             if (string.IsNullOrWhiteSpace(redirectUrl))

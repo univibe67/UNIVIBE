@@ -2,6 +2,6 @@
 {
     public interface IEventBackgroundService
     {
-        Task CheckAndUpdateCompletedEventsAsync();
+        Task CheckAndUpdateCompletedEventsAsync(CancellationToken cancellationToken = default);
     }
 }

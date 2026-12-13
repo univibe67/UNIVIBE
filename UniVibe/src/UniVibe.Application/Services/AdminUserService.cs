@@ -20,8 +20,6 @@ namespace UniVibe.Application.Services
         private readonly IEventCancellationJob _eventCancellationJob;
         private readonly ILogger<AdminUserService> _logger;
 
-
-
         public AdminUserService(
             IUserRepository userRepository,
             IUnitOfWork unitOfWork,
@@ -40,13 +38,19 @@ namespace UniVibe.Application.Services
             _logger = logger;
         }
 
-        public async Task<PaginatedResult<UserListResponse>> GetAllUsersAsync(int pageNumber, int pageSize)
+        public async Task<PaginatedResult<UserListResponse>> GetAllUsersAsync(
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
         {
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1) pageSize = 10;
             if (pageSize > 100) pageSize = 100;
 
-            var (items, totalCount) = await _userRepository.GetPagedUsersIncludingDeletedAsync(pageNumber, pageSize);
+            var (items, totalCount) = await _userRepository.GetPagedUsersIncludingDeletedAsync(
+                pageNumber,
+                pageSize,
+                cancellationToken: cancellationToken);
 
             var userResponses = _mapper.Map<List<UserListResponse>>(items);
 
@@ -59,29 +63,42 @@ namespace UniVibe.Application.Services
             };
         }
 
-        public async Task<string> ChangeUserRoleAsync(Guid userId, UserRole newRole, Guid currentAdminId)
+        public async Task<string> ChangeUserRoleAsync(
+            Guid userId,
+            UserRole newRole,
+            Guid currentAdminId,
+            CancellationToken cancellationToken = default)
         {
             if (currentAdminId == userId)
                 throw new BadRequestException(_localizer["Admin_CannotChangeOwnRole"].Value);
 
-            var user = await _userRepository.GetByIdIncludingDeletedAsync(userId, trackChanges: true);
+            var user = await _userRepository.GetByIdIncludingDeletedAsync(
+                userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
 
             user.Role = newRole;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_User_RoleChanged"].Value;
         }
 
-        public async Task<string> SuspendUserAsync(Guid userId, Guid currentAdminId)
+        public async Task<string> SuspendUserAsync(
+            Guid userId,
+            Guid currentAdminId,
+            CancellationToken cancellationToken = default)
         {
             if (currentAdminId == userId)
                 throw new BadRequestException(_localizer["Admin_CannotSuspendOwnAccount"].Value);
 
-            var user = await _userRepository.GetByIdIncludingDeletedAsync(userId, trackChanges: true);
+            var user = await _userRepository.GetByIdIncludingDeletedAsync(
+                userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null || user.IsDeleted)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
@@ -89,14 +106,19 @@ namespace UniVibe.Application.Services
             user.IsActive = false;
             user.RefreshToken = null;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_User_Suspended"].Value;
         }
 
-        public async Task<string> ActivateUserAsync(Guid userId)
+        public async Task<string> ActivateUserAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetByIdIncludingDeletedAsync(userId, trackChanges: true);
+            var user = await _userRepository.GetByIdIncludingDeletedAsync(
+                userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
@@ -106,30 +128,37 @@ namespace UniVibe.Application.Services
             user.IsBannedByAdmin = false;
             user.DeletedAt = null;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return _localizer["Res_User_Activated"].Value;
         }
 
-        public async Task<string> DeleteUserAsync(Guid userId, Guid currentAdminId)
+        public async Task<string> DeleteUserAsync(
+            Guid userId,
+            Guid currentAdminId,
+            CancellationToken cancellationToken = default)
         {
             if (currentAdminId == userId)
                 throw new BadRequestException(_localizer["Admin_CannotDeleteOwnAccount"].Value);
 
-            var user = await _userRepository.GetByIdIncludingDeletedAsync(userId, trackChanges: true);
+            var user = await _userRepository.GetByIdIncludingDeletedAsync(
+                userId,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             if (user == null || user.IsDeleted)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
 
             var now = DateTime.UtcNow;
 
-            var userActiveEvents = await _eventRepository.GetAllAsync(e =>
-                e.UserId == userId &&
-                !e.IsDeleted &&
-                e.Status != EventStatus.Cancelled &&
-                e.Status != EventStatus.Rejected &&
-                e.EventDate >= now,
-                trackChanges: true);
+            var userActiveEvents = await _eventRepository.GetAllAsync(
+                e => e.UserId == userId &&
+                     !e.IsDeleted &&
+                     e.Status != EventStatus.Cancelled &&
+                     e.Status != EventStatus.Rejected &&
+                     e.EventDate >= now,
+                trackChanges: true,
+                cancellationToken: cancellationToken);
 
             string cancellationReason = _localizer["Event_OrganizerAdminDeletedReason"].Value;
 
@@ -139,7 +168,11 @@ namespace UniVibe.Application.Services
                 ev.IsActive = false;
                 ev.CancellationReason = cancellationReason;
 
-                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(ev.Id, trackChanges: true);
+                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(
+                    ev.Id,
+                    trackChanges: true,
+                    cancellationToken: cancellationToken);
+
                 if (eventWithAttendees?.Attendees != null)
                 {
                     foreach (var attendee in eventWithAttendees.Attendees.Where(a => !a.IsDeleted))
@@ -150,7 +183,7 @@ namespace UniVibe.Application.Services
                 }
             }
 
-            await _eventRepository.RemoveAttendeesByUserIdAsync(userId);
+            await _eventRepository.RemoveAttendeesByUserIdAsync(userId, cancellationToken);
 
             user.IsDeleted = true;
             user.IsBannedByAdmin = true;
@@ -158,7 +191,7 @@ namespace UniVibe.Application.Services
             user.IsActive = false;
             user.RefreshToken = null;
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             foreach (var ev in userActiveEvents)
             {

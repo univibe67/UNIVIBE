@@ -20,27 +20,31 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateFeedbackDto dto)
+        public async Task<IActionResult> Create(
+            [FromBody] CreateFeedbackDto dto,
+            CancellationToken cancellationToken = default)
         {
             var userId = User.GetUserId();
 
-            var message = await _feedbackService.CreateFeedbackAsync(userId, dto);
+            var message = await _feedbackService.CreateFeedbackAsync(userId, dto, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken = default)
         {
-            var feedbacks = await _feedbackService.GetAllFeedbacksAsync();
+            var feedbacks = await _feedbackService.GetAllFeedbacksAsync(cancellationToken);
             return Ok(ApiResponse<List<FeedbackResponseDto>>.Success(feedbacks));
         }
 
         [HttpPatch("{id:guid}/resolution")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> Resolve(Guid id)
+        public async Task<IActionResult> Resolve(
+            Guid id,
+            CancellationToken cancellationToken = default)
         {
-            var message = await _feedbackService.ResolveFeedbackAsync(id);
+            var message = await _feedbackService.ResolveFeedbackAsync(id, cancellationToken);
             return Ok(ApiResponse<string>.Success(message));
         }
     }

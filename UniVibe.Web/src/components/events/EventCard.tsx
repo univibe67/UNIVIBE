@@ -1,4 +1,10 @@
-import { ArrowRight, CircleCheck, Clock3, MapPin, MessageCircle } from "lucide-react";
+import {
+  ArrowRight,
+  CircleCheck,
+  Clock3,
+  MapPin,
+  MessageCircle,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { EventItem } from "../../types/event";
 import { formatCategoryName } from "../../utils/categoryLabel";
@@ -14,10 +20,15 @@ interface EventCardProps {
   onOpenComments?: (event: EventItem) => void;
 }
 
-export default function EventCard({ event, compact = false, onViewDetail, onOpenComments }: EventCardProps) {
+export default function EventCard({
+  event,
+  compact = false,
+  onViewDetail,
+  onOpenComments,
+}: EventCardProps) {
   const { t, i18n } = useTranslation();
   const parts = dateParts(event.eventDate, i18n.language);
-  const showStatus = effectiveEventStatus(event) !== EventStatus.Approved;
+  const showStatus = effectiveEventStatus(event);
 
   return (
     <article
@@ -31,9 +42,16 @@ export default function EventCard({ event, compact = false, onViewDetail, onOpen
         }`}
       >
         <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
-          <EventCover title={event.title} imageUrl={event.imageUrl} categoryName={event.categoryName} />
+          <EventCover
+            title={event.title}
+            imageUrl={event.imageUrl}
+            categoryName={event.categoryName}
+          />
         </div>
-        <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/30 to-transparent" aria-hidden="true" />
+        <div
+          className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/30 to-transparent"
+          aria-hidden="true"
+        />
 
         {parts && (
           <div
@@ -61,8 +79,17 @@ export default function EventCard({ event, compact = false, onViewDetail, onOpen
           </div>
         )}
         {showStatus && (
-          <div className={compact ? "absolute top-2 right-2" : "absolute top-2.5 right-2.5 sm:top-3 sm:right-3"}>
-            <EventStatusBadge status={event.status} isDeleted={event.isDeleted} />
+          <div
+            className={
+              compact
+                ? "absolute top-2 right-2"
+                : "absolute top-2.5 right-2.5 sm:top-3 sm:right-3"
+            }
+          >
+            <EventStatusBadge
+              status={event.status}
+              isDeleted={event.isDeleted}
+            />
           </div>
         )}
         <span
@@ -76,29 +103,51 @@ export default function EventCard({ event, compact = false, onViewDetail, onOpen
         </span>
       </div>
 
-      <div className={`flex flex-1 flex-col ${compact ? "p-3" : "p-3.5 sm:p-4"}`}>
+      <div
+        className={`flex flex-1 flex-col ${compact ? "p-3" : "p-3.5 sm:p-4"}`}
+      >
         <h3
           className={`leading-snug font-bold text-ink-900 transition-colors group-hover:text-brand-700 ${
-            compact ? "line-clamp-1 text-[14px]" : "line-clamp-2 text-[15px] sm:text-[16px]"
+            compact
+              ? "line-clamp-1 text-[14px]"
+              : "line-clamp-2 text-[15px] sm:text-[16px]"
           }`}
         >
           <button
             type="button"
             onClick={() => onViewDetail(event)}
             className={`text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand-500 ${
-              compact ? "after:rounded-2xl" : "after:rounded-2xl sm:after:rounded-3xl"
+              compact
+                ? "after:rounded-2xl"
+                : "after:rounded-2xl sm:after:rounded-3xl"
             }`}
           >
             {event.title}
           </button>
         </h3>
-        <p className={`flex items-center gap-1.5 text-ink-500 ${compact ? "mt-1.5 text-xs" : "mt-2 text-xs sm:text-[13px]"}`}>
-          <Clock3 size={compact ? 13 : 14} className="shrink-0 text-brand-500" aria-hidden="true" />
-          <span className="truncate">{formatCardDate(event.eventDate, i18n.language)}</span>
+        <p
+          className={`flex items-center gap-1.5 text-ink-500 ${compact ? "mt-1.5 text-xs" : "mt-2 text-xs sm:text-[13px]"}`}
+        >
+          <Clock3
+            size={compact ? 13 : 14}
+            className="shrink-0 text-brand-500"
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {formatCardDate(event.eventDate, i18n.language)}
+          </span>
         </p>
-        <p className={`flex items-center gap-1.5 text-ink-500 ${compact ? "mt-0.5 text-xs" : "mt-1 text-xs sm:text-[13px]"}`}>
-          <MapPin size={compact ? 13 : 14} className="shrink-0 text-coral-500" aria-hidden="true" />
-          <span className="truncate">{event.location || t("Student_NoLocation")}</span>
+        <p
+          className={`flex items-center gap-1.5 text-ink-500 ${compact ? "mt-0.5 text-xs" : "mt-1 text-xs sm:text-[13px]"}`}
+        >
+          <MapPin
+            size={compact ? 13 : 14}
+            className="shrink-0 text-coral-500"
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {event.location || t("Student_NoLocation")}
+          </span>
         </p>
 
         <div className={compact ? "mt-auto pt-2.5" : "mt-auto pt-3"}>
@@ -119,7 +168,11 @@ export default function EventCard({ event, compact = false, onViewDetail, onOpen
             ) : (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600">
                 {t("Student_ViewDetails")}
-                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ArrowRight
+                  size={14}
+                  className="transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
               </span>
             )}
             <button

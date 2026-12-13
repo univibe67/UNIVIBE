@@ -13,6 +13,11 @@ namespace UniVibe.API
 {
     public static class DependencyInjection
     {
+        private static readonly JsonSerializerOptions SerializerOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
         public static IServiceCollection AddWebAPIServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.AddControllers();
@@ -77,7 +82,7 @@ namespace UniVibe.API
 
                     var responseObj = ApiResponse<object>.Fail(message);
 
-                    var jsonResponse = JsonSerializer.Serialize(responseObj);
+                    var jsonResponse = JsonSerializer.Serialize(responseObj, SerializerOptions);
 
                     await context.HttpContext.Response.WriteAsync(jsonResponse, token);
                 };
@@ -85,15 +90,14 @@ namespace UniVibe.API
 
             services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", builder =>
+                options.AddPolicy("FrontendPolicy", policyBuilder =>
                 {
-                    builder
+                    policyBuilder
                         .WithOrigins(
                             "https://univibe-three.vercel.app",
                             "https://univibe-git-main-univibe67s-projects.vercel.app",
                             "http://localhost:3000"
                         )
-                        .SetIsOriginAllowedToAllowWildcardSubdomains()
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials();
@@ -195,6 +199,7 @@ namespace UniVibe.API
 
             return services;
         }
+
         private static string? TryExtractEmailFromRequest(HttpRequest request)
         {
             if (!string.IsNullOrWhiteSpace(request.Query["email"]))
