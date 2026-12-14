@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { EventItem } from "../../types/event";
 import { formatCategoryName } from "../../utils/categoryLabel";
 import { dateParts, formatCardDate } from "../../utils/format";
-import { EventStatus, effectiveEventStatus } from "../../utils/eventStatus";
+import { effectiveEventStatus } from "../../utils/eventStatus";
 import EventCover from "./EventCover";
 import EventStatusBadge from "./EventStatusBadge";
 
