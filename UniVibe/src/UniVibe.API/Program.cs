@@ -1,4 +1,5 @@
 using Hangfire;
+using Scalar.AspNetCore;
 using Serilog;
 using UniVibe.API;
 using UniVibe.API.Hubs;
@@ -28,8 +29,16 @@ app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.MapOpenApi("/openapi/{documentName}.json");
+    app.MapScalarApiReference("/scalar", options =>
+    {
+        options
+            .WithOpenApiRoutePattern("/openapi/{documentName}.json")
+            .AddPreferredSecuritySchemes("Bearer")
+            .EnablePersistentAuthentication()
+            .SortTagsAlphabetically()
+            .SortOperationsByMethod();
+    });
     app.UseHangfireDashboard("/hangfire");
 }
 
