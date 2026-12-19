@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Localization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -167,23 +169,49 @@ namespace UniVibe.API
             });
 
             services.AddEndpointsApiExplorer();
-            services.AddSwaggerGen(c =>
+            services.AddOpenApi("v1", options =>
             {
-                c.SwaggerDoc("v1", new OpenApiInfo { Title = "UniVibe API", Version = "v1" });
-
-                c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                options.AddDocumentTransformer((document, context, cancellationToken) =>
                 {
-                    Name = "Authorization",
-                    Type = SecuritySchemeType.Http,
-                    Scheme = "Bearer",
-                    BearerFormat = "JWT",
-                    In = ParameterLocation.Header,
-                    Description = "JWT Token'ınızı buraya yapıştırın. (Sadece token'ı yazın, başına 'Bearer ' eklemenize gerek yok!)"
+                    document.Info = new OpenApiInfo
+                    {
+                        Title = "UniVibe API",
+                        Version = "v1"
+                    };
+
+                    document.Components ??= new OpenApiComponents();
+                    document.Components.SecuritySchemes ??=
+                        new Dictionary<string, IOpenApiSecurityScheme>();
+                    document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+                    {
+                        Type = SecuritySchemeType.Http,
+                        Scheme = "bearer",
+                        BearerFormat = "JWT",
+                        Description = "JWT access token'ınızı girin. 'Bearer ' öneki eklemeyin."
+                    };
+
+                    return Task.CompletedTask;
                 });
 
-                c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+                options.AddOperationTransformer((operation, context, cancellationToken) =>
                 {
-                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+                    var endpointMetadata = context.Description.ActionDescriptor.EndpointMetadata;
+                    var requiresAuthorization = endpointMetadata.OfType<IAuthorizeData>().Any();
+                    var allowsAnonymous = endpointMetadata.OfType<IAllowAnonymous>().Any();
+
+                    if (requiresAuthorization && !allowsAnonymous)
+                    {
+                        var bearerScheme = new OpenApiSecuritySchemeReference("Bearer", context.Document);
+                        operation.Security =
+                        [
+                            new OpenApiSecurityRequirement
+                            {
+                                [bearerScheme] = []
+                            }
+                        ];
+                    }
+
+                    return Task.CompletedTask;
                 });
             });
 
