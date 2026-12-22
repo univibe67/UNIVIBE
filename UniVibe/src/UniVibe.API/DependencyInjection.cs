@@ -119,7 +119,10 @@ namespace UniVibe.API
                 };
             });
 
-            services.AddMemoryCache();
+            services.AddMemoryCache(options =>
+            {
+                options.SizeLimit = 1024;
+            });
 
             services.AddLocalization();
 
