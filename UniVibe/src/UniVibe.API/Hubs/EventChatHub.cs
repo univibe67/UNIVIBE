@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.SignalR;
 using UniVibe.Application.Common;
 using UniVibe.Application.DTOs.Message.Requests;
+using UniVibe.Application.Exceptions;
 using UniVibe.Application.Interfaces;
 using UniVibe.Application.Interfaces.Repositories;
 using UniVibe.Domain.Enums;
@@ -11,15 +12,20 @@ namespace UniVibe.API.Hubs
     [Authorize]
     public sealed class EventChatHub : Hub
     {
+        private const string GenericSendErrorMessage = "Mesaj gönderilirken beklenmeyen bir hata oluştu.";
+
         private readonly IEventMessageService _eventMessageService;
         private readonly IEventRepository _eventRepository;
+        private readonly ILogger<EventChatHub> _logger;
 
         public EventChatHub(
             IEventMessageService eventMessageService,
-            IEventRepository eventRepository)
+            IEventRepository eventRepository,
+            ILogger<EventChatHub> logger)
         {
             _eventMessageService = eventMessageService;
             _eventRepository = eventRepository;
+            _logger = logger;
         }
 
         public async Task JoinEventGroup(string eventId)
@@ -102,9 +108,35 @@ namespace UniVibe.API.Hubs
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (BadRequestException ex)
             {
                 await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
+            }
+            catch (ForbiddenException ex)
+            {
+                await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
+            }
+            catch (NotFoundException ex)
+            {
+                await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
+            }
+            catch (ConflictException ex)
+            {
+                await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                await Clients.Caller.SendAsync("OnError", ex.Message, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "EventChatHub.SendMessage sırasında beklenmeyen hata oluştu. ConnectionId: {ConnectionId}, EventId: {EventId}",
+                    Context.ConnectionId,
+                    eventId);
+
+                await Clients.Caller.SendAsync("OnError", GenericSendErrorMessage, cancellationToken);
             }
         }
 

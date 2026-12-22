@@ -14,6 +14,13 @@ namespace UniVibe.Application.Services
         private readonly IMemoryCache _memoryCache;
         private readonly IMapper _mapper;
 
+        private static readonly MemoryCacheEntryOptions LookupCacheOptions = new()
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(6),
+            SlidingExpiration = TimeSpan.FromHours(1),
+            Size = 1
+        };
+
         public UniversityService(
             IUniversityRepository universityRepository,
             IFacultyRepository facultyRepository,
@@ -31,65 +38,77 @@ namespace UniVibe.Application.Services
         public async Task<List<UniversityLookupResponse>> GetAllUniversitiesAsync(
             CancellationToken cancellationToken = default)
         {
-            return await _memoryCache.GetOrCreateAsync("all_universities_cache", async entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7);
-                var universities = await _universityRepository.GetAllAsync(
-                    u => u.IsActive,
-                    cancellationToken: cancellationToken);
+            const string cacheKey = "all_universities_cache";
 
-                return _mapper.Map<List<UniversityLookupResponse>>(universities.OrderBy(u => u.Name));
-            }) ?? new();
+            if (_memoryCache.TryGetValue(cacheKey, out List<UniversityLookupResponse>? cached) && cached is not null)
+                return cached;
+
+            var universities = await _universityRepository.GetAllAsync(
+                u => u.IsActive,
+                cancellationToken: cancellationToken);
+
+            var mapped = _mapper.Map<List<UniversityLookupResponse>>(universities.OrderBy(u => u.Name));
+
+            _memoryCache.Set(cacheKey, mapped, LookupCacheOptions);
+            return mapped;
         }
 
         public async Task<List<FacultyLookupResponse>> GetFacultiesByUniversityIdAsync(
             Guid universityId,
             CancellationToken cancellationToken = default)
         {
-            return await _memoryCache.GetOrCreateAsync($"faculties_univ_{universityId}", async entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7);
+            if (universityId == Guid.Empty)
+                return new List<FacultyLookupResponse>();
 
-                var universityExists = await _universityRepository.AnyAsync(
-                    u => u.Id == universityId && u.IsActive,
-                    cancellationToken: cancellationToken);
+            var cacheKey = $"faculties_univ_{universityId}";
 
-                if (!universityExists)
-                {
-                    return new List<FacultyLookupResponse>();
-                }
+            if (_memoryCache.TryGetValue(cacheKey, out List<FacultyLookupResponse>? cached) && cached is not null)
+                return cached;
 
-                var faculties = await _facultyRepository.GetAllAsync(
-                    f => f.UniversityId == universityId && f.IsActive,
-                    cancellationToken: cancellationToken);
+            var universityExists = await _universityRepository.AnyAsync(
+                u => u.Id == universityId && u.IsActive,
+                cancellationToken: cancellationToken);
 
-                return _mapper.Map<List<FacultyLookupResponse>>(faculties.OrderBy(f => f.Name));
-            }) ?? new();
+            if (!universityExists)
+                return new List<FacultyLookupResponse>(); 
+
+            var faculties = await _facultyRepository.GetAllAsync(
+                f => f.UniversityId == universityId && f.IsActive,
+                cancellationToken: cancellationToken);
+
+            var mapped = _mapper.Map<List<FacultyLookupResponse>>(faculties.OrderBy(f => f.Name));
+
+            _memoryCache.Set(cacheKey, mapped, LookupCacheOptions);
+            return mapped;
         }
 
         public async Task<List<DepartmentLookupResponse>> GetDepartmentsByFacultyIdAsync(
             Guid facultyId,
             CancellationToken cancellationToken = default)
         {
-            return await _memoryCache.GetOrCreateAsync($"depts_fac_{facultyId}", async entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(7);
+            if (facultyId == Guid.Empty)
+                return new List<DepartmentLookupResponse>();
 
-                var facultyExists = await _facultyRepository.AnyAsync(
-                    f => f.Id == facultyId && f.IsActive,
-                    cancellationToken: cancellationToken);
+            var cacheKey = $"depts_fac_{facultyId}";
 
-                if (!facultyExists)
-                {
-                    return new List<DepartmentLookupResponse>();
-                }
+            if (_memoryCache.TryGetValue(cacheKey, out List<DepartmentLookupResponse>? cached) && cached is not null)
+                return cached;
 
-                var departments = await _departmentRepository.GetAllAsync(
-                    d => d.FacultyId == facultyId && d.IsActive,
-                    cancellationToken: cancellationToken);
+            var facultyExists = await _facultyRepository.AnyAsync(
+                f => f.Id == facultyId && f.IsActive,
+                cancellationToken: cancellationToken);
 
-                return _mapper.Map<List<DepartmentLookupResponse>>(departments.OrderBy(d => d.Name));
-            }) ?? new();
+            if (!facultyExists)
+                return new List<DepartmentLookupResponse>();
+
+            var departments = await _departmentRepository.GetAllAsync(
+                d => d.FacultyId == facultyId && d.IsActive,
+                cancellationToken: cancellationToken);
+
+            var mapped = _mapper.Map<List<DepartmentLookupResponse>>(departments.OrderBy(d => d.Name));
+
+            _memoryCache.Set(cacheKey, mapped, LookupCacheOptions);
+            return mapped;
         }
     }
 }
