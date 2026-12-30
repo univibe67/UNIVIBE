@@ -72,6 +72,12 @@ namespace UniVibe.Application.Middlewares
                     break;
 
                 case ConflictException:
+                    statusCode = (int)HttpStatusCode.Conflict;
+                    userMessage = !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : (_localizer["Error_Conflict"]?.Value ?? "İşlem mevcut kayıtlarla çakışıyor.");
+                    break;
+
                 case { } ex when IsDbUpdateConcurrencyException(ex):
                     statusCode = (int)HttpStatusCode.Conflict;
                     userMessage = _localizer["Error_Conflict"]?.Value ?? "Kayıt başka bir işlem tarafından güncellendi; lütfen tekrar deneyin.";
