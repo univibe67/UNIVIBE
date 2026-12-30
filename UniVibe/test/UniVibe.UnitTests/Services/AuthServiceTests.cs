@@ -1,11 +1,13 @@
-﻿using System.Linq.Expressions;
-using FluentAssertions;
+﻿using FluentAssertions;
 using FluentValidation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
 using Moq;
+using System.Linq.Expressions;
+using System.Security.Claims;
 using UniVibe.Application.Common;
 using UniVibe.Application.DTOs.Auth.Requests;
 using UniVibe.Application.Exceptions;
@@ -562,6 +564,98 @@ namespace UniVibe.UnitTests.Services
             user.RefreshToken.Should().BeNull();
             user.RefreshTokenExpiryTime.Should().BeNull();
 
+            _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+        [Fact]
+        public async Task RefreshTokenAsync_WhenAccessTokenInvalid_ShouldThrowUnauthorizedException()
+        {
+            var request = new RefreshTokenRequest { Token = "bozuk-token", RefreshToken = "rt-123" };
+
+            _tokenServiceMock
+                .Setup(t => t.GetPrincipalFromExpiredToken(request.Token))
+                .Throws(new SecurityTokenException("Invalid token"));
+
+            _localizerMock
+                .Setup(l => l["Auth_SessionExpired"])
+                .Returns(new LocalizedString("Auth_SessionExpired", "Oturum süresi doldu."));
+
+            Func<Task> act = async () => await _authService.RefreshTokenAsync(request);
+
+            await act.Should().ThrowAsync<UnauthorizedException>()
+                .WithMessage("Oturum süresi doldu.");
+
+            _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RefreshTokenAsync_WhenTokenUserIdDoesNotMatchRefreshTokenOwner_ShouldThrowUnauthorizedException()
+        {
+            var tokenUserId = Guid.NewGuid();
+            var request = new RefreshTokenRequest { Token = "valid-expired-jwt", RefreshToken = "baskasinin-rt" };
+
+            var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, tokenUserId.ToString()) });
+            var principal = new ClaimsPrincipal(identity);
+
+            _tokenServiceMock
+                .Setup(t => t.GetPrincipalFromExpiredToken(request.Token))
+                .Returns(principal);
+
+            // DB'de (u.Id == tokenUserId && u.RefreshToken == request.RefreshToken) eşleşmeyeceği için null döner
+            _userRepoMock
+                .Setup(r => r.FirstOrDefaultAsync(
+                    It.IsAny<Expression<Func<User, bool>>>(),
+                    true,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((User?)null);
+
+            _localizerMock
+                .Setup(l => l["Auth_SessionExpired"])
+                .Returns(new LocalizedString("Auth_SessionExpired", "Oturum süresi doldu."));
+
+            Func<Task> act = async () => await _authService.RefreshTokenAsync(request);
+
+            await act.Should().ThrowAsync<UnauthorizedException>();
+            _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RefreshTokenAsync_WhenTokenAndRefreshTokenMatchActiveUser_ShouldRotateTokens()
+        {
+            var userId = Guid.NewGuid();
+            var request = new RefreshTokenRequest { Token = "valid-expired-jwt", RefreshToken = "eski-rt" };
+
+            var user = new User
+            {
+                Id = userId,
+                FirstName = "Mehmet",
+                LastName = "Delibaş",
+                Role = UserRole.Student,
+                IsActive = true,
+                IsDeleted = false,
+                RefreshToken = "eski-rt",
+                RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(10)
+            };
+
+            var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) });
+            _tokenServiceMock
+                .Setup(t => t.GetPrincipalFromExpiredToken(request.Token))
+                .Returns(new ClaimsPrincipal(identity));
+
+            _userRepoMock
+                .Setup(r => r.FirstOrDefaultAsync(
+                    It.IsAny<Expression<Func<User, bool>>>(),
+                    true,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(user);
+
+            _tokenServiceMock.Setup(t => t.GenerateToken(user)).Returns("yeni-jwt");
+            _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("yeni-rt");
+
+            var result = await _authService.RefreshTokenAsync(request);
+
+            result.Token.Should().Be("yeni-jwt");
+            result.RefreshToken.Should().Be("yeni-rt");
+            user.RefreshToken.Should().Be("yeni-rt");
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
     }

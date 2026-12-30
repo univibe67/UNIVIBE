@@ -1,4 +1,5 @@
-﻿using UniVibe.Domain.Entities;
+﻿using System.Security.Claims;
+using UniVibe.Domain.Entities;
 
 namespace UniVibe.Application.Interfaces
 {
@@ -6,5 +7,6 @@ namespace UniVibe.Application.Interfaces
     {
         string GenerateToken(User user);
         string GenerateRefreshToken();
+        ClaimsPrincipal? GetPrincipalFromExpiredToken(string token);
     }
 }
