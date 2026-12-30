@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using System.Security.Claims;
 using UniVibe.Application.Common;
 using UniVibe.Application.DTOs.Auth.Requests;
 using UniVibe.Application.DTOs.Auth.Responses;
@@ -457,8 +458,27 @@ namespace UniVibe.Application.Services
             RefreshTokenRequest request,
             CancellationToken cancellationToken = default)
         {
+            if (string.IsNullOrWhiteSpace(request.Token) || string.IsNullOrWhiteSpace(request.RefreshToken))
+                throw new UnauthorizedException(_localizer["Auth_SessionExpired"].Value);
+
+            ClaimsPrincipal? principal;
+            try
+            {
+                principal = _tokenService.GetPrincipalFromExpiredToken(request.Token);
+            }
+            catch
+            {
+                throw new UnauthorizedException(_localizer["Auth_SessionExpired"].Value);
+            }
+
+            var userIdClaim = principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                              ?? principal?.FindFirst("sub")?.Value;
+
+            if (!Guid.TryParse(userIdClaim, out var tokenUserId))
+                throw new UnauthorizedException(_localizer["Auth_SessionExpired"].Value);
+
             var user = await _userRepository.FirstOrDefaultAsync(
-                u => u.RefreshToken == request.RefreshToken,
+                u => u.Id == tokenUserId && u.RefreshToken == request.RefreshToken,
                 trackChanges: true,
                 cancellationToken: cancellationToken);
 
