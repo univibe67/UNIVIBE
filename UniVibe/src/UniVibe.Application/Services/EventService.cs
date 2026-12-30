@@ -474,14 +474,26 @@ namespace UniVibe.Application.Services
 
         public async Task<List<ParticipantResponse>> GetEventParticipantsAsync(
             Guid eventId,
+            Guid currentUserId,
+            bool isAdmin = false,
             CancellationToken cancellationToken = default)
         {
-            var eventExists = await _eventRepository.AnyAsync(
+            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
                 e => e.Id == eventId && !e.IsDeleted,
                 cancellationToken: cancellationToken);
 
-            if (!eventExists)
+            if (eventEntity == null)
                 throw new NotFoundException(_localizer["Event_NotFound"].Value);
+
+            var isCreator = eventEntity.UserId == currentUserId;
+            var isJoined = await _eventRepository.IsUserJoinedEventAsync(eventId, currentUserId, cancellationToken);
+
+            if (eventEntity.Status != EventStatus.Approved && !isCreator && !isJoined && !isAdmin)
+                throw new NotFoundException(_localizer["Event_NotFound"].Value);
+
+            if (!isCreator && !isJoined && !isAdmin)
+                throw new ForbiddenException(_localizer["Event_UnauthorizedViewParticipants"]?.Value
+                    ?? "Bu etkinliğin katılımcı listesini görüntüleme yetkiniz yok.");
 
             var participants = await _eventRepository.GetParticipantsByEventIdAsync(eventId, cancellationToken);
 
