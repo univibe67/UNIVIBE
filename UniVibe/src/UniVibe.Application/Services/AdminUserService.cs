@@ -134,9 +134,9 @@ namespace UniVibe.Application.Services
         }
 
         public async Task<string> DeleteUserAsync(
-            Guid userId,
-            Guid currentAdminId,
-            CancellationToken cancellationToken = default)
+    Guid userId,
+    Guid currentAdminId,
+    CancellationToken cancellationToken = default)
         {
             if (currentAdminId == userId)
                 throw new BadRequestException(_localizer["Admin_CannotDeleteOwnAccount"].Value);
@@ -167,20 +167,6 @@ namespace UniVibe.Application.Services
                 ev.Status = EventStatus.Cancelled;
                 ev.IsActive = false;
                 ev.CancellationReason = cancellationReason;
-
-                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(
-                    ev.Id,
-                    trackChanges: true,
-                    cancellationToken: cancellationToken);
-
-                if (eventWithAttendees?.Attendees != null)
-                {
-                    foreach (var attendee in eventWithAttendees.Attendees.Where(a => !a.IsDeleted))
-                    {
-                        attendee.IsDeleted = true;
-                        attendee.IsActive = false;
-                    }
-                }
             }
 
             await _eventRepository.RemoveAttendeesByUserIdAsync(userId, cancellationToken);
