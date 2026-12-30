@@ -18,6 +18,7 @@ namespace UniVibe.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             return await _context.EventMessages
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(em => em.User)
                 .Where(em => em.EventId == eventId && !em.IsDeleted)
@@ -30,6 +31,7 @@ namespace UniVibe.Infrastructure.Repositories
         public async Task<EventMessage?> GetByIdWithUserAsync(Guid id, CancellationToken cancellationToken = default)
         {
             return await _context.EventMessages
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(em => em.User)
                 .FirstOrDefaultAsync(em => em.Id == id && !em.IsDeleted, cancellationToken);

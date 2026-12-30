@@ -23,8 +23,9 @@ namespace UniVibe.Infrastructure.Repositories
             var now = DateTime.UtcNow;
 
             var filteredQuery = _context.Events
+                .IgnoreQueryFilters()
                 .AsNoTracking()
-                .AsQueryable();
+                .Where(e => !e.IsDeleted);
 
             if (status.HasValue)
             {
@@ -100,10 +101,12 @@ namespace UniVibe.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             var query = _context.Events
+                .IgnoreQueryFilters()
+                .Where(e => !e.IsDeleted)
                 .Include(e => e.User)
                     .ThenInclude(u => u.Department)
                 .Include(e => e.Category)
-                .Include(e => e.Attendees)
+                .Include(e => e.Attendees.Where(a => !a.IsDeleted))
                 .AsQueryable();
 
             if (!trackChanges)
@@ -142,9 +145,10 @@ namespace UniVibe.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             var query = _context.Events
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(e => e.User)
-                .Include(e => e.Attendees)
+                .Include(e => e.Attendees.Where(a => !a.IsDeleted))
                 .Include(e => e.Category)
                 .Where(e => !e.IsDeleted)
                 .AsQueryable();
@@ -162,11 +166,12 @@ namespace UniVibe.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             return await _context.Events
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(e => e.Category)
                 .Include(e => e.User)
                     .ThenInclude(u => u.Department)
-                .Include(e => e.Attendees)
+                .Include(e => e.Attendees.Where(a => !a.IsDeleted))
                 .Where(e => !e.IsDeleted &&
                             e.IsActive &&
                             e.Attendees.Any(a => a.UserId == userId && !a.IsDeleted))
@@ -264,6 +269,7 @@ namespace UniVibe.Infrastructure.Repositories
                 }
             }
         }
+
         public async Task LockEventForUpdateAsync(Guid eventId, CancellationToken cancellationToken = default)
         {
             await _context.Database.ExecuteSqlInterpolatedAsync(
