@@ -11,5 +11,6 @@ namespace UniVibe.Application.Interfaces.Repositories
         Task<User?> GetByEmailIncludingDeletedAsync(string email, bool trackChanges = false, CancellationToken cancellationToken = default);
         Task<bool> IsUsernameTakenAsync(string username, CancellationToken cancellationToken = default);
         Task<(List<User> Items, int TotalCount)> GetPagedUsersIncludingDeletedAsync(int pageNumber, int pageSize, CancellationToken cancellationToken = default);
+        Task LockUserForUpdateAsync(Guid userId, CancellationToken cancellationToken = default);
     }
 }

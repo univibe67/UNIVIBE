@@ -67,25 +67,6 @@ namespace UniVibe.Application.Services
         {
             await _createEventValidator.ValidateAndThrowCustomAsync(request);
 
-            var now = DateTime.UtcNow;
-
-            var userActiveEvents = await _eventRepository.GetAllAsync(
-                e => e.UserId == userId &&
-                     e.EventDate > now &&
-                     !e.IsDeleted &&
-                     e.Status != EventStatus.Cancelled &&
-                     e.Status != EventStatus.Rejected,
-                cancellationToken: cancellationToken);
-
-            if (userActiveEvents.Count >= 2)
-                throw new ConflictException(_localizer["Event_MaxActiveEventsReached"]?.Value ?? _localizer["Event_HasActiveEvent"].Value);
-
-            var hasConflictingEvent = userActiveEvents.Any(e =>
-                Math.Abs((e.EventDate - request.EventDate).TotalHours) < 1);
-
-            if (hasConflictingEvent)
-                throw new ConflictException(_localizer["Event_TimeConflict"]?.Value ?? "Mevcut etkinliğinizle aranızda en az 1 saat fark olmalıdır.");
-
             var categoryExists = await _categoryRepository.AnyAsync(
                 c => c.Id == request.CategoryId,
                 cancellationToken: cancellationToken);
@@ -102,13 +83,55 @@ namespace UniVibe.Application.Services
                 imagePublicId = uploadResult.PublicId;
             }
 
-            var newEvent = _mapper.Map<Event>(request);
-            newEvent.UserId = userId;
-            newEvent.ImageUrl = imageUrl;
-            newEvent.ImagePublicId = imagePublicId;
+            try
+            {
+                await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                {
+                    await _userRepository.LockUserForUpdateAsync(userId, ct);
 
-            await _eventRepository.AddAsync(newEvent, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    var now = DateTime.UtcNow;
+                    var userActiveEvents = await _eventRepository.GetAllAsync(
+                        e => e.UserId == userId &&
+                             e.EventDate > now &&
+                             !e.IsDeleted &&
+                             e.Status != EventStatus.Cancelled &&
+                             e.Status != EventStatus.Rejected,
+                        cancellationToken: ct);
+
+                    if (userActiveEvents.Count >= 2)
+                        throw new ConflictException(_localizer["Event_MaxActiveEventsReached"]?.Value ?? _localizer["Event_HasActiveEvent"].Value);
+
+                    var hasConflictingEvent = userActiveEvents.Any(e =>
+                        Math.Abs((e.EventDate - request.EventDate).TotalHours) < 1);
+
+                    if (hasConflictingEvent)
+                        throw new ConflictException(_localizer["Event_TimeConflict"]?.Value ?? "Mevcut etkinliğinizle aranızda en az 1 saat fark olmalıdır.");
+
+                    var newEvent = _mapper.Map<Event>(request);
+                    newEvent.UserId = userId;
+                    newEvent.ImageUrl = imageUrl;
+                    newEvent.ImagePublicId = imagePublicId;
+
+                    await _eventRepository.AddAsync(newEvent, ct);
+                    await _unitOfWork.SaveChangesAsync(ct);
+                }, cancellationToken);
+            }
+            catch
+            {
+                if (!string.IsNullOrEmpty(imagePublicId))
+                {
+                    try
+                    {
+                        await _imageService.DeleteImageAsync(imagePublicId, CancellationToken.None);
+                    }
+                    catch (Exception deleteEx)
+                    {
+                        _logger.LogWarning(deleteEx, "Oluşturulamayan etkinliğin görseli silinemedi. PublicId: {PublicId}", imagePublicId);
+                    }
+                }
+
+                throw;
+            }
 
             return _localizer["Res_Event_Created"].Value;
         }
@@ -166,13 +189,11 @@ namespace UniVibe.Application.Services
         {
             var categories = await _categoryRepository.GetAllAsync(cancellationToken: cancellationToken);
 
-            var response = categories.Select(c => new EventCategoryResponse
+            return categories.Select(c => new EventCategoryResponse
             {
                 Id = c.Id,
                 Name = _localizer[c.Name].Value
             }).ToList();
-
-            return response;
         }
 
         public async Task<EventDetailResponse> GetEventByIdAsync(
@@ -273,101 +294,97 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            var eventEntity = await _eventRepository.FirstOrDefaultAsync(
-                e => e.Id == eventId && !e.IsDeleted,
-                cancellationToken: cancellationToken);
-
-            if (eventEntity == null)
-                throw new NotFoundException(_localizer["Event_NotFound"].Value);
-
-            if (eventEntity.Status != EventStatus.Approved)
-                throw new BadRequestException(_localizer["Event_NotApproved"].Value);
-
-            var now = DateTime.UtcNow;
-
-            if (eventEntity.EventDate <= now)
-                throw new BadRequestException(_localizer["Event_PastDate"].Value);
-
-            if (eventEntity.UserId == userId)
-                throw new BadRequestException(_localizer["Event_CannotJoinOwnEvent"].Value);
-
             var userWithDept = await _userRepository.GetUserWithDetailsByIdAsync(userId, cancellationToken);
             if (userWithDept == null)
                 throw new NotFoundException(_localizer["User_NotFound"].Value);
 
-            if (!string.IsNullOrWhiteSpace(eventEntity.TargetFaculty) &&
-                !EqualsTurkishIgnoreCase(userWithDept.Department?.Faculty?.Name, eventEntity.TargetFaculty))
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                throw new BadRequestException(_localizer["Event_FacultyRestriction"].Value);
-            }
+                await _eventRepository.LockEventForUpdateAsync(eventId, ct);
 
-            if (!string.IsNullOrWhiteSpace(eventEntity.TargetDepartment) &&
-                !EqualsTurkishIgnoreCase(userWithDept.Department?.Name, eventEntity.TargetDepartment))
-            {
-                throw new BadRequestException(_localizer["Event_DepartmentRestriction"].Value);
-            }
+                var eventEntity = await _eventRepository.FirstOrDefaultAsync(
+                    e => e.Id == eventId && !e.IsDeleted,
+                    cancellationToken: ct);
 
-            if (userWithDept.Role == UserRole.Student && userWithDept.Grade.HasValue)
-            {
-                var userGradeInt = (int)userWithDept.Grade.Value;
+                if (eventEntity == null)
+                    throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
-                if (eventEntity.MinGrade.HasValue && userGradeInt < eventEntity.MinGrade.Value)
-                    throw new BadRequestException(_localizer["Event_GradeTooLow"].Value);
+                if (eventEntity.Status != EventStatus.Approved)
+                    throw new BadRequestException(_localizer["Event_NotApproved"].Value);
 
-                if (eventEntity.MaxGrade.HasValue && userGradeInt > eventEntity.MaxGrade.Value)
-                    throw new BadRequestException(_localizer["Event_GradeTooHigh"].Value);
-            }
+                var now = DateTime.UtcNow;
 
-            var lastAttendee = await _eventRepository.GetLastAttendeeIncludingDeletedAsync(
-                eventId,
-                userId,
-                trackChanges: true,
-                cancellationToken: cancellationToken);
+                if (eventEntity.EventDate <= now)
+                    throw new BadRequestException(_localizer["Event_PastDate"].Value);
 
-            if (lastAttendee != null)
-            {
-                if (!lastAttendee.IsDeleted && lastAttendee.IsActive)
-                    throw new ConflictException(_localizer["Event_AlreadyJoined"].Value);
+                if (eventEntity.UserId == userId)
+                    throw new BadRequestException(_localizer["Event_CannotJoinOwnEvent"].Value);
 
-                if (lastAttendee.IsDeleted && lastAttendee.UpdatedAt.HasValue)
+                if (!string.IsNullOrWhiteSpace(eventEntity.TargetFaculty) &&
+                    !EqualsTurkishIgnoreCase(userWithDept.Department?.Faculty?.Name, eventEntity.TargetFaculty))
+                    throw new BadRequestException(_localizer["Event_FacultyRestriction"].Value);
+
+                if (!string.IsNullOrWhiteSpace(eventEntity.TargetDepartment) &&
+                    !EqualsTurkishIgnoreCase(userWithDept.Department?.Name, eventEntity.TargetDepartment))
+                    throw new BadRequestException(_localizer["Event_DepartmentRestriction"].Value);
+
+                if (userWithDept.Role == UserRole.Student && userWithDept.Grade.HasValue)
                 {
-                    var joinTime = lastAttendee.JoinedAt ?? lastAttendee.CreatedAt;
-                    var leftTime = lastAttendee.UpdatedAt.Value;
+                    var userGradeInt = (int)userWithDept.Grade.Value;
 
-                    var stayedDuration = leftTime - joinTime;
-                    var timeSinceLeft = now - leftTime;
+                    if (eventEntity.MinGrade.HasValue && userGradeInt < eventEntity.MinGrade.Value)
+                        throw new BadRequestException(_localizer["Event_GradeTooLow"].Value);
 
-                    if (stayedDuration.TotalMinutes <= 3 && timeSinceLeft.TotalMinutes < 5)
-                    {
-                        int remainingMinutes = Math.Max(1, (int)Math.Ceiling(5 - timeSinceLeft.TotalMinutes));
-                        throw new BadRequestException(
-                            _localizer["Event_RejoinCooldown", remainingMinutes]?.Value
-                            ?? $"Etkinliğe kısa sürede katılıp ayrıldığınız için {remainingMinutes} dakika boyunca tekrar katılamazsınız.");
-                    }
+                    if (eventEntity.MaxGrade.HasValue && userGradeInt > eventEntity.MaxGrade.Value)
+                        throw new BadRequestException(_localizer["Event_GradeTooHigh"].Value);
                 }
 
-                await EnsureEventHasCapacityAsync(eventEntity, eventId, cancellationToken);
+                var lastAttendee = await _eventRepository.GetLastAttendeeIncludingDeletedAsync(
+                    eventId, userId, trackChanges: true, cancellationToken: ct);
 
-                lastAttendee.IsDeleted = false;
-                lastAttendee.IsActive = true;
-                lastAttendee.JoinedAt = now;
-                lastAttendee.UpdatedAt = now;
+                if (lastAttendee != null)
+                {
+                    if (!lastAttendee.IsDeleted && lastAttendee.IsActive)
+                        throw new ConflictException(_localizer["Event_AlreadyJoined"].Value);
 
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return _localizer["Res_Event_Joined"].Value;
-            }
+                    if (lastAttendee.IsDeleted && lastAttendee.UpdatedAt.HasValue)
+                    {
+                        var joinTime = lastAttendee.JoinedAt ?? lastAttendee.CreatedAt;
+                        var leftTime = lastAttendee.UpdatedAt.Value;
+                        var stayedDuration = leftTime - joinTime;
+                        var timeSinceLeft = now - leftTime;
 
-            await EnsureEventHasCapacityAsync(eventEntity, eventId, cancellationToken);
+                        if (stayedDuration.TotalMinutes <= 3 && timeSinceLeft.TotalMinutes < 5)
+                        {
+                            int remainingMinutes = Math.Max(1, (int)Math.Ceiling(5 - timeSinceLeft.TotalMinutes));
+                            throw new BadRequestException(
+                                _localizer["Event_RejoinCooldown", remainingMinutes]?.Value
+                                ?? $"Etkinliğe kısa sürede katılıp ayrıldığınız için {remainingMinutes} dakika boyunca tekrar katılamazsınız.");
+                        }
+                    }
 
-            var attendee = new EventAttendee
-            {
-                EventId = eventId,
-                UserId = userId,
-                JoinedAt = now
-            };
+                    await EnsureEventHasCapacityAsync(eventEntity, eventId, ct);
 
-            await _eventRepository.AddAttendeeAsync(attendee, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    lastAttendee.IsDeleted = false;
+                    lastAttendee.IsActive = true;
+                    lastAttendee.JoinedAt = now;
+                    lastAttendee.UpdatedAt = now;
+
+                    await _unitOfWork.SaveChangesAsync(ct);
+                    return;
+                }
+
+                await EnsureEventHasCapacityAsync(eventEntity, eventId, ct);
+
+                await _eventRepository.AddAttendeeAsync(new EventAttendee
+                {
+                    EventId = eventId,
+                    UserId = userId,
+                    JoinedAt = now
+                }, ct);
+
+                await _unitOfWork.SaveChangesAsync(ct);
+            }, cancellationToken);
 
             return _localizer["Res_Event_Joined"].Value;
         }

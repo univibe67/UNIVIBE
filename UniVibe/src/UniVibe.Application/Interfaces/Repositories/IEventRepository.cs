@@ -35,5 +35,6 @@ namespace UniVibe.Application.Interfaces.Repositories
         Task<EventAttendee?> GetLastAttendeeIncludingDeletedAsync(Guid eventId,Guid userId,bool trackChanges = true, CancellationToken cancellationToken = default);
 
         Task<int> GetActiveAttendeeCountAsync(Guid eventId, CancellationToken cancellationToken = default);
+        Task LockEventForUpdateAsync(Guid eventId, CancellationToken cancellationToken = default);
     }
 }
