@@ -102,7 +102,14 @@ namespace UniVibe.API.Controllers
         [HttpGet("{id:guid}/participants")]
         public async Task<IActionResult> GetEventParticipants(Guid id, CancellationToken cancellationToken)
         {
-            var participants = await _eventService.GetEventParticipantsAsync(id, cancellationToken);
+            var currentUserId = User.GetUserId();
+            var isAdmin = User.IsInRole("Admin");
+
+            var participants = await _eventService.GetEventParticipantsAsync(
+                id,
+                currentUserId,
+                isAdmin,
+                cancellationToken);
 
             return Ok(ApiResponse<List<ParticipantResponse>>.Success(participants));
         }
