@@ -264,6 +264,12 @@ namespace UniVibe.Infrastructure.Repositories
                 }
             }
         }
+        public async Task LockEventForUpdateAsync(Guid eventId, CancellationToken cancellationToken = default)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Events\" WHERE \"Id\" = {eventId} FOR UPDATE",
+                cancellationToken);
+        }
 
         public async Task<int> GetActiveAttendeeCountAsync(
             Guid eventId,

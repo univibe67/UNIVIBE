@@ -121,5 +121,11 @@ namespace UniVibe.Infrastructure.Repositories
 
             return (items, totalCount);
         }
+        public async Task LockUserForUpdateAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Users\" WHERE \"Id\" = {userId} FOR UPDATE",
+                cancellationToken);
+        }
     }
 }
