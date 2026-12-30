@@ -206,8 +206,8 @@ namespace UniVibe.Application.Services
         }
 
         public async Task<string> DeleteAccountAsync(
-            Guid userId,
-            CancellationToken cancellationToken = default)
+    Guid userId,
+    CancellationToken cancellationToken = default)
         {
             var user = await _userRepository.FirstOrDefaultAsync(
                 u => u.Id == userId,
@@ -235,20 +235,6 @@ namespace UniVibe.Application.Services
                 ev.Status = EventStatus.Cancelled;
                 ev.IsActive = false;
                 ev.CancellationReason = cancellationReason;
-
-                var eventWithAttendees = await _eventRepository.GetEventWithDetailsByIdAsync(
-                    ev.Id,
-                    trackChanges: true,
-                    cancellationToken: cancellationToken);
-
-                if (eventWithAttendees?.Attendees != null)
-                {
-                    foreach (var attendee in eventWithAttendees.Attendees.Where(a => !a.IsDeleted))
-                    {
-                        attendee.IsDeleted = true;
-                        attendee.IsActive = false;
-                    }
-                }
             }
 
             await _eventRepository.RemoveAttendeesByUserIdAsync(userId, cancellationToken);
