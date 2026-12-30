@@ -437,5 +437,44 @@ namespace UniVibe.UnitTests.Services
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _eventCancellationJobMock.Verify(j => j.Enqueue(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
         }
+        [Fact]
+        public async Task GetEventDetailsByIdAsync_WhenOrganizerIsSoftDeleted_ShouldStillReturnEventDetails()
+        {
+            var eventId = Guid.NewGuid();
+            var deletedOrganizer = new User
+            {
+                Id = Guid.NewGuid(),
+                FirstName = "Ahmet",
+                LastName = "Yılmaz",
+                IsDeleted = true,
+                IsActive = false
+            };
+
+            var eventEntity = new Event
+            {
+                Id = eventId,
+                Title = "İptal Edilmiş Etkinlik",
+                Status = EventStatus.Cancelled,
+                User = deletedOrganizer,
+                IsDeleted = false
+            };
+
+            var expectedResponse = new EventDetailResponse { Id = eventId, Title = "İptal Edilmiş Etkinlik" };
+
+            _eventRepoMock
+                .Setup(r => r.GetEventWithDetailsByIdAsync(eventId, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(eventEntity);
+
+            _mapperMock
+                .Setup(m => m.Map<EventDetailResponse>(eventEntity))
+                .Returns(expectedResponse);
+
+            var result = await _adminEventService.GetEventDetailsByIdAsync(eventId);
+
+            result.Should().NotBeNull();
+            result.Id.Should().Be(eventId);
+            result.Title.Should().Be("İptal Edilmiş Etkinlik");
+            result.CreatorName.Should().Be("Ahmet Yılmaz");
+        }
     }
 }
