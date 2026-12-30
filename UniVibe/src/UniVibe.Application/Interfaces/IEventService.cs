@@ -47,6 +47,8 @@ namespace UniVibe.Application.Interfaces
 
         Task<List<ParticipantResponse>> GetEventParticipantsAsync(
             Guid eventId,
+            Guid currentUserId,
+            bool isAdmin = false,
             CancellationToken cancellationToken = default);
 
         Task<string> LeaveEventAsync(

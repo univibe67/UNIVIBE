@@ -12,8 +12,10 @@ namespace UniVibe.Infrastructure.Repositories
         public async Task<List<Feedback>> GetAllFeedbacksWithUserAsync(CancellationToken cancellationToken = default)
         {
             return await _context.Set<Feedback>()
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(f => f.User)
+                .Where(f => !f.IsDeleted)
                 .OrderByDescending(f => f.CreatedAt)
                 .ToListAsync(cancellationToken);
         }
@@ -24,7 +26,9 @@ namespace UniVibe.Infrastructure.Repositories
             CancellationToken cancellationToken = default)
         {
             var query = _context.Set<Feedback>()
+                .IgnoreQueryFilters()
                 .Include(f => f.User)
+                .Where(f => !f.IsDeleted)
                 .AsQueryable();
 
             if (!trackChanges)

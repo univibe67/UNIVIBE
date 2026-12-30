@@ -77,6 +77,7 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpPost("tokens/refresh")]
+        [EnableRateLimiting("StrictAuthLimit")]
         public async Task<IActionResult> RefreshToken(
             [FromBody] RefreshTokenRequest request,
             CancellationToken cancellationToken = default)
@@ -86,6 +87,7 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpGet("verification/redirect")]
+        [EnableRateLimiting("StrictAuthLimit")]
         public async Task<IActionResult> VerifyRedirect(
             [FromQuery] string token,
             [FromQuery] string? redirectUrl,
@@ -137,6 +139,7 @@ namespace UniVibe.API.Controllers
         }
 
         [HttpGet("registration/details")]
+        [EnableRateLimiting("StrictAuthLimit")]
         public async Task<IActionResult> GetRegistrationDetails(
             [FromQuery] string token,
             CancellationToken cancellationToken = default)
