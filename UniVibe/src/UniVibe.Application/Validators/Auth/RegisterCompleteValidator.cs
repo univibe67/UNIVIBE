@@ -20,10 +20,12 @@ namespace UniVibe.Application.Validators.Auth
                 .Matches(@"[0-9]").WithMessage(x => localizer["Val_PassDigit"].Value);
 
             RuleFor(x => x.FirstName)
-                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value);
+                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
+                .MaximumLength(50).WithMessage(x => localizer["Val_MaxLength"].Value);
 
             RuleFor(x => x.LastName)
-                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value);
+                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
+                .MaximumLength(50).WithMessage(x => localizer["Val_MaxLength"].Value);
 
             RuleFor(x => x.DepartmentId)
                 .NotEmpty().WithMessage(x => localizer["Val_SelectDepartment"].Value);
@@ -32,6 +34,17 @@ namespace UniVibe.Application.Validators.Auth
                 .IsInEnum()
                 .When(x => x.Grade.HasValue)
                 .WithMessage(x => localizer["Val_InvalidGrade"].Value);
+
+            RuleFor(x => x.PhoneNumber)
+                .MaximumLength(20).WithMessage(x => localizer["Val_MaxLength"].Value)
+                .Matches(@"^\+?[0-9\s\-()]{7,20}$")
+                .When(x => !string.IsNullOrWhiteSpace(x.PhoneNumber))
+                .WithMessage(x => localizer["Val_InvalidPhone"]?.Value ?? "Geçersiz telefon numarası.");
+
+            RuleFor(x => x.Title)
+                .MaximumLength(100)
+                    .When(x => !string.IsNullOrWhiteSpace(x.Title))
+                    .WithMessage(x => localizer["Val_MaxLength"].Value);
 
             RuleFor(x => x.Username)
                 .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)

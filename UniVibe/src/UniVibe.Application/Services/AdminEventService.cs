@@ -1,7 +1,9 @@
 using AutoMapper;
+using FluentValidation;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using UniVibe.Application.Common;
+using UniVibe.Application.DTOs.Event.Requests;
 using UniVibe.Application.DTOs.Event.Responses;
 using UniVibe.Application.Exceptions;
 using UniVibe.Application.Interfaces;
@@ -21,6 +23,7 @@ namespace UniVibe.Application.Services
         private readonly IStringLocalizer<SharedResources> _localizer;
         private readonly ILogger<AdminEventService> _logger;
         private readonly IEventCancellationJob _eventCancellationJob;
+        private readonly IValidator<RejectEventRequest> _rejectEventValidator;
 
         public AdminEventService(
             IEventRepository eventRepository,
@@ -30,7 +33,8 @@ namespace UniVibe.Application.Services
             IMapper mapper,
             IStringLocalizer<SharedResources> localizer,
             ILogger<AdminEventService> logger,
-            IEventCancellationJob eventCancellationJob)
+            IEventCancellationJob eventCancellationJob,
+            IValidator<RejectEventRequest> rejectEventValidator)
         {
             _eventRepository = eventRepository;
             _userRepository = userRepository;
@@ -40,6 +44,7 @@ namespace UniVibe.Application.Services
             _localizer = localizer;
             _logger = logger;
             _eventCancellationJob = eventCancellationJob;
+            _rejectEventValidator = rejectEventValidator;
         }
 
         public async Task<PaginatedResult<EventListResponse>> GetPendingEventsAsync(
@@ -133,8 +138,10 @@ namespace UniVibe.Application.Services
             string reason,
             CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(reason))
-                throw new BadRequestException(_localizer["Res_Event_ReasonRequired"].Value);
+            await _rejectEventValidator.ValidateAndThrowCustomAsync(new RejectEventRequest
+            {
+                Reason = reason
+            });
 
             var evnt = await _eventRepository.GetEventWithDetailsByIdAsync(
                 eventId,
