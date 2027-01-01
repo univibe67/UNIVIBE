@@ -46,8 +46,8 @@ app.UseHttpsRedirection();
 app.UseRequestLocalization();
 app.UseCors("FrontendPolicy");
 
-app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseRateLimiter();
 
 app.UseAuthentication();
