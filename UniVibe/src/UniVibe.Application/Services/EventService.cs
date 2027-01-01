@@ -25,7 +25,7 @@ namespace UniVibe.Application.Services
         private readonly IMapper _mapper;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IStringLocalizer<SharedResources> _localizer;
-        private readonly IValidator<CreateEventRequest> _createEventValidator;
+        private readonly IValidator<CreateEventRequest> _CreateEventRequestValidator;
         private readonly IValidator<GetAllEventsRequest> _getAllEventsValidator;
         private readonly IValidator<CancelEventRequest> _cancelEventValidator;
         private readonly IEventCancellationJob _eventCancellationJob;
@@ -37,7 +37,7 @@ namespace UniVibe.Application.Services
             IMapper mapper,
             IUnitOfWork unitOfWork,
             IStringLocalizer<SharedResources> localizer,
-            IValidator<CreateEventRequest> createEventValidator,
+            IValidator<CreateEventRequest> CreateEventRequestValidator,
             IValidator<GetAllEventsRequest> getAllEventsValidator,
             IUserRepository userRepository,
             IValidator<CancelEventRequest> cancelEventValidator,
@@ -51,7 +51,7 @@ namespace UniVibe.Application.Services
             _mapper = mapper;
             _unitOfWork = unitOfWork;
             _localizer = localizer;
-            _createEventValidator = createEventValidator;
+            _CreateEventRequestValidator = CreateEventRequestValidator;
             _getAllEventsValidator = getAllEventsValidator;
             _userRepository = userRepository;
             _cancelEventValidator = cancelEventValidator;
@@ -65,7 +65,7 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            await _createEventValidator.ValidateAndThrowCustomAsync(request);
+            await _CreateEventRequestValidator.ValidateAndThrowCustomAsync(request);
 
             var categoryExists = await _categoryRepository.AnyAsync(
                 c => c.Id == request.CategoryId,

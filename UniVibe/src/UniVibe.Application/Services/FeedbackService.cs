@@ -17,14 +17,14 @@ namespace UniVibe.Application.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly IMapper _mapper;
         private readonly IStringLocalizer<SharedResources> _localizer;
-        private readonly IValidator<CreateFeedbackDto> _createFeedbackValidator;
+        private readonly IValidator<CreateFeedbackRequest> _createFeedbackValidator;
 
         public FeedbackService(
             IFeedbackRepository feedbackRepository,
             IUnitOfWork unitOfWork,
             IMapper mapper,
             IStringLocalizer<SharedResources> localizer,
-            IValidator<CreateFeedbackDto> createFeedbackValidator)
+            IValidator<CreateFeedbackRequest> createFeedbackValidator)
         {
             _feedbackRepository = feedbackRepository;
             _unitOfWork = unitOfWork;
@@ -33,16 +33,16 @@ namespace UniVibe.Application.Services
             _createFeedbackValidator = createFeedbackValidator;
         }
 
-        public async Task<List<FeedbackResponseDto>> GetAllFeedbacksAsync(
+        public async Task<List<FeedbackResponse>> GetAllFeedbacksAsync(
             CancellationToken cancellationToken = default)
         {
             var feedbacks = await _feedbackRepository.GetAllFeedbacksWithUserAsync(cancellationToken);
-            return _mapper.Map<List<FeedbackResponseDto>>(feedbacks);
+            return _mapper.Map<List<FeedbackResponse>>(feedbacks);
         }
 
         public async Task<string> CreateFeedbackAsync(
             Guid userId,
-            CreateFeedbackDto dto,
+            CreateFeedbackRequest dto,
             CancellationToken cancellationToken = default)
         {
             await _createFeedbackValidator.ValidateAndThrowCustomAsync(dto);

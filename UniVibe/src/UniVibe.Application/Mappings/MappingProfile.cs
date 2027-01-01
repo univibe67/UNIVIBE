@@ -54,7 +54,7 @@ namespace UniVibe.Application.Mappings
                 .ForMember(dest => dest.OrganizerName, opt => opt.MapFrom(src => src.User != null ? $"{src.User.FirstName} {src.User.LastName}" : string.Empty))
                 .ForMember(dest => dest.ParticipantCount, opt => opt.MapFrom(src => src.Attendees != null ? src.Attendees.Count(a => !a.IsDeleted) : 0));
 
-            CreateMap<Feedback, FeedbackResponseDto>()
+            CreateMap<Feedback, FeedbackResponse>()
                 .ForMember(dest => dest.UserFullName, opt => opt.MapFrom(src => src.User != null ? $"{src.User.FirstName} {src.User.LastName}" : "Unknown"));
         }
     }
