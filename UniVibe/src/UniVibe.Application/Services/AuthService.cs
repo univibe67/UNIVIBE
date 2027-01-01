@@ -397,9 +397,28 @@ namespace UniVibe.Application.Services
 
                 if (academicRecord != null)
                 {
-                    title = string.IsNullOrWhiteSpace(title) ? academicRecord.Title : title;
-                    firstName = string.IsNullOrWhiteSpace(firstName) ? academicRecord.FirstName : firstName;
-                    lastName = string.IsNullOrWhiteSpace(lastName) ? academicRecord.LastName : lastName;
+                    title = !string.IsNullOrWhiteSpace(academicRecord.Title) ? academicRecord.Title : title;
+                    firstName = !string.IsNullOrWhiteSpace(academicRecord.FirstName) ? academicRecord.FirstName : firstName;
+                    lastName = !string.IsNullOrWhiteSpace(academicRecord.LastName) ? academicRecord.LastName : lastName;
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(title))
+                        throw new BadRequestException(_localizer["Auth_TeacherTitleReq"].Value);
+
+                    if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName))
+                        throw new BadRequestException(
+                            _localizer["Auth_TeacherNameReq"]?.Value
+                            ?? "Akademik kayıt için ad ve soyad bilgisi zorunludur.");
+
+                    await _academicDirectoryRepository.AddAsync(new AcademicDirectory
+                    {
+                        UniversityId = matchedUniversity.Id,
+                        Email = normalizedEmail,
+                        Title = title.Trim(),
+                        FirstName = firstName.Trim(),
+                        LastName = lastName.Trim()
+                    }, cancellationToken);
                 }
 
                 if (string.IsNullOrWhiteSpace(title))
@@ -678,9 +697,9 @@ namespace UniVibe.Application.Services
 
                 if (academicRecord != null)
                 {
-                    title = string.IsNullOrWhiteSpace(title) ? academicRecord.Title : title;
-                    firstName = string.IsNullOrWhiteSpace(firstName) ? academicRecord.FirstName : firstName;
-                    lastName = string.IsNullOrWhiteSpace(lastName) ? academicRecord.LastName : lastName;
+                    title = academicRecord.Title;
+                    firstName = academicRecord.FirstName;
+                    lastName = academicRecord.LastName;
                 }
             }
 
@@ -706,7 +725,7 @@ namespace UniVibe.Application.Services
             user.Bio = null;
             user.SocialMediaLink = null;
             user.ProfilePictureUrl = null;
-            user.PhoneNumber = null;
+            user.PhoneNumber = string.Empty;
             user.PasswordHash = string.Empty;
             user.PasswordResetToken = null;
             user.ResetTokenExpires = null;
