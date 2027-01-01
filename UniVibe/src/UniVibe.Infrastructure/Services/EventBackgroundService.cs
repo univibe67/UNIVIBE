@@ -74,6 +74,7 @@ namespace UniVibe.Infrastructure.Services
                 .Where(e => ids.Contains(e.Id) && e.Status == EventStatus.Approved)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(e => e.Status, EventStatus.Completed)
+                    .SetProperty(e => e.IsActive, false)
                     .SetProperty(e => e.UpdatedAt, utcNow),
                     cancellationToken);
 
@@ -98,6 +99,7 @@ namespace UniVibe.Infrastructure.Services
                 .Where(e => e.Status == EventStatus.Pending && e.EventDate < utcNow)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(e => e.Status, EventStatus.Rejected)
+                    .SetProperty(e => e.IsActive, false)
                     .SetProperty(e => e.RejectionReason, "Etkinlik tarihi onaylanmadan geçtiği için reddedildi.")
                     .SetProperty(e => e.UpdatedAt, utcNow),
                     cancellationToken);
