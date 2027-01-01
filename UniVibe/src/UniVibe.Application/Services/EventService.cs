@@ -239,7 +239,9 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            var myEvents = await _eventRepository.GetAllEventsByUserIdAsync(userId, cancellationToken);
+            var myEvents = await _eventRepository.GetAllEventsByUserIdAsync(
+                userId,
+                cancellationToken: cancellationToken);
 
             if (myEvents == null || myEvents.Count == 0)
                 return new List<EventDetailResponse>();
@@ -269,7 +271,9 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            var events = await _eventRepository.GetJoinedEventsByUserIdAsync(userId, cancellationToken);
+            var events = await _eventRepository.GetJoinedEventsByUserIdAsync(
+                userId,
+                cancellationToken: cancellationToken);
 
             if (events == null || !events.Any())
                 return new List<EventDetailResponse>();
