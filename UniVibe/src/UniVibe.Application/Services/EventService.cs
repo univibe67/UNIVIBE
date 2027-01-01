@@ -429,6 +429,11 @@ namespace UniVibe.Application.Services
             if (existingEvent.Status == EventStatus.Cancelled)
                 throw new BadRequestException(_localizer["Event_AlreadyCancelled"].Value);
 
+            if (existingEvent.Status != EventStatus.Pending && existingEvent.Status != EventStatus.Approved)
+                throw new BadRequestException(
+                    _localizer["Event_CannotCancelStatus"]?.Value
+                    ?? "Yalnızca beklemede veya onaylanmış etkinlikler iptal edilebilir.");
+
             var timeDifference = existingEvent.EventDate - DateTime.UtcNow;
 
             if (timeDifference.TotalHours <= 0)

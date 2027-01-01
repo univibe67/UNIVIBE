@@ -156,6 +156,7 @@ namespace UniVibe.Application.Services
             var wasApproved = evnt.Status == EventStatus.Approved;
 
             evnt.Status = EventStatus.Rejected;
+            evnt.IsActive = false;
             evnt.RejectionReason = reason;
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
