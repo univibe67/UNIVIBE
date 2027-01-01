@@ -7,15 +7,13 @@
 
 
 <p>
-
   <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-ASP.NET%20Core-512BD4?logo=dotnet&logoColor=white" alt=".NET" /></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/Web-React%2019-61DAFB?logo=react&logoColor=black" alt="React 19" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/Web-React%2019-61DAFB?logo=react&logoColor=black" alt="React 19" /></a
   <a href="https://expo.dev/"><img src="https://img.shields.io/badge/Mobile-Expo-000020?logo=expo&logoColor=white" alt="Expo" /></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" /></a>
-  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white" alt="Docker" /></a>
+  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white" alt="Docker" />
 </p>
 <p>
-
   <a href="https://univibe-three.vercel.app"><img src="https://img.shields.io/badge/Online-Demo-brightgreen?logo=vercel&logoColor=white" alt="Online Demo" /></a>
   <a href="https://k6.io/"><img src="https://img.shields.io/badge/Load%20Tests-k6-7D64FF?logo=k6&logoColor=white" alt="k6 Load Tests" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License" /></a>
