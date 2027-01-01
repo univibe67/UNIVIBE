@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 
 // Flowing brand ribbons with a light "network" of nodes on top, echoing the mobile app's login artwork.
 
@@ -50,12 +50,17 @@ interface VibeWaveProps {
   network?: boolean;
 }
 
-export default function VibeWave({ className = "", tone = "dark", network = true }: VibeWaveProps) {
+function VibeWave({ className = "", tone = "dark", network = true }: VibeWaveProps) {
   const id = useId().replace(/:/g, "");
   const lineColor = tone === "dark" ? "#ffffff" : "#1f62d6";
 
   return (
-    <svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
+    <svg
+      viewBox="0 0 800 600"
+      preserveAspectRatio="xMidYMid slice"
+      className={`${className} transform-gpu`}
+      aria-hidden="true"
+    >
       <defs>
         {RIBBONS.map((ribbon, index) => (
           <linearGradient key={index} id={`${id}-r${index}`} x1="0" y1="1" x2="1" y2="0">
@@ -63,16 +68,19 @@ export default function VibeWave({ className = "", tone = "dark", network = true
             <stop offset="1" stopColor={ribbon.to} />
           </linearGradient>
         ))}
-        <filter id={`${id}-glow`} x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="4" />
-        </filter>
-        <filter id={`${id}-soft`} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="22" />
-        </filter>
+        <radialGradient id={`${id}-halo`}>
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+          <stop offset="55%" stopColor="#ffffff" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${id}-wash`} cx="55%" cy="45%" r="55%">
+          <stop offset="0%" stopColor="#3d8bff" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#3d8bff" stopOpacity="0" />
+        </radialGradient>
       </defs>
 
-      <g className="animate-drift" style={{ transformOrigin: "center", transformBox: "fill-box" }}>
-        <path d={curve(20)} stroke="#3d8bff" strokeOpacity="0.45" strokeWidth="260" fill="none" filter={`url(#${id}-soft)`} />
+      <g className="animate-drift will-change-transform" style={{ transformOrigin: "center", transformBox: "fill-box" }}>
+        <rect x="-120" y="0" width="1060" height="600" fill={`url(#${id}-wash)`} />
         {RIBBONS.map((ribbon, index) => (
           <path
             key={index}
@@ -101,7 +109,7 @@ export default function VibeWave({ className = "", tone = "dark", network = true
             ))}
             {NODES.map(([x, y], index) => (
               <g key={index}>
-                <circle cx={x} cy={y} r="9" fill="#ffffff" opacity="0.55" filter={`url(#${id}-glow)`} />
+                <circle cx={x} cy={y} r="14" fill={`url(#${id}-halo)`} />
                 <circle cx={x} cy={y} r={index % 3 === 0 ? 5 : 3.6} fill="#ffffff" />
               </g>
             ))}
@@ -111,3 +119,5 @@ export default function VibeWave({ className = "", tone = "dark", network = true
     </svg>
   );
 }
+
+export default memo(VibeWave);

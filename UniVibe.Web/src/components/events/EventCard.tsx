@@ -5,6 +5,7 @@ import {
   MapPin,
   MessageCircle,
 } from "lucide-react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import type { EventItem } from "../../types/event";
 import { formatCategoryName } from "../../utils/categoryLabel";
@@ -20,7 +21,7 @@ interface EventCardProps {
   onOpenComments?: (event: EventItem) => void;
 }
 
-export default function EventCard({
+function EventCard({
   event,
   compact = false,
   onViewDetail,
@@ -32,7 +33,7 @@ export default function EventCard({
 
   return (
     <article
-      className={`group relative flex flex-col overflow-hidden bg-white shadow-card ring-1 ring-ink-200/70 transition duration-300 hover:-translate-y-0.5 hover:shadow-raised hover:ring-brand-200 ${
+      className={`group relative flex flex-col overflow-hidden bg-white shadow-card ring-1 ring-ink-200/70 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-raised hover:ring-brand-200 ${
         compact ? "rounded-2xl" : "rounded-2xl sm:rounded-3xl"
       }`}
     >
@@ -41,7 +42,7 @@ export default function EventCard({
           compact ? "aspect-[16/8]" : "aspect-[16/9] sm:aspect-[16/8]"
         }`}
       >
-        <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
+        <div className="absolute inset-0 transition-transform duration-500 ease-out will-change-transform group-hover:scale-105">
           <EventCover
             title={event.title}
             imageUrl={event.imageUrl}
@@ -55,7 +56,7 @@ export default function EventCard({
 
         {parts && (
           <div
-            className={`absolute flex flex-col items-center bg-white/95 shadow-card backdrop-blur ${
+            className={`absolute flex flex-col items-center bg-white/95 shadow-card ${
               compact
                 ? "top-2 left-2 min-w-[42px] rounded-xl px-2 py-1"
                 : "top-2.5 left-2.5 min-w-[46px] rounded-xl px-2 py-1 sm:top-3 sm:left-3 sm:min-w-[50px] sm:rounded-2xl sm:px-2.5 sm:py-1.5"
@@ -93,7 +94,7 @@ export default function EventCard({
           </div>
         )}
         <span
-          className={`absolute max-w-[72%] truncate rounded-full bg-white/20 font-semibold text-white ring-1 ring-white/35 backdrop-blur-md ${
+          className={`absolute max-w-[72%] truncate rounded-full bg-ink-900/65 font-semibold text-white ring-1 ring-white/25 ${
             compact
               ? "bottom-2 left-2 px-2 py-0.5 text-[10px] leading-tight"
               : "bottom-2.5 left-2.5 px-2.5 py-0.5 text-[11px] leading-tight sm:bottom-3 sm:left-3 sm:py-1 sm:text-xs"
@@ -192,3 +193,5 @@ export default function EventCard({
     </article>
   );
 }
+
+export default memo(EventCard);
