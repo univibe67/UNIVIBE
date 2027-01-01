@@ -5,9 +5,9 @@ using UniVibe.Application.DTOs.Event.Requests;
 
 namespace UniVibe.Application.Validators.Event
 {
-    public class CreateEventValidator : AbstractValidator<CreateEventRequest>
+    public class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
     {
-        public CreateEventValidator(IStringLocalizer<SharedResources> localizer)
+        public CreateEventRequestValidator(IStringLocalizer<SharedResources> localizer)
         {
             RuleFor(x => x.Title)
                 .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
@@ -16,13 +16,17 @@ namespace UniVibe.Application.Validators.Event
 
             RuleFor(x => x.EventDate)
                 .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
+                .Must(d => d.Kind == DateTimeKind.Utc)
+                    .WithMessage(x => localizer["Val_EventDateUtc"]?.Value ?? "Etkinlik tarihi UTC formatında olmalıdır.")
                 .GreaterThan(_ => DateTime.UtcNow).WithMessage(x => localizer["Val_EventDatePast"].Value);
 
             RuleFor(x => x.Location)
-                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value);
+                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
+                .MaximumLength(200).WithMessage(x => localizer["Val_MaxLength"].Value);
 
             RuleFor(x => x.Description)
-                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value);
+                .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
+                .MaximumLength(2000).WithMessage(x => localizer["Val_MaxLength"].Value);
 
             RuleFor(x => x.CategoryId)
                 .NotEmpty().WithMessage(x => localizer["Val_Required"].Value);

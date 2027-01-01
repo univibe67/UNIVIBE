@@ -174,16 +174,7 @@ namespace UniVibe.Application.Services
                     }
                     else
                     {
-                        var suffix = Guid.NewGuid().ToString("N");
-                        existingUser.Email = $"deleted_{suffix}@univibe.local";
-                        existingUser.Username = $"del_{suffix}";
-                        existingUser.FirstName = "Silinmiş";
-                        existingUser.LastName = "Kullanıcı";
-                        existingUser.Bio = null;
-                        existingUser.SocialMediaLink = null;
-                        existingUser.ProfilePictureUrl = null;
-                        existingUser.IsActive = false;
-                        existingUser.IsDeleted = true;
+                        AnonymizeExpiredUser(existingUser);
                     }
                 }
                 else
@@ -339,16 +330,7 @@ namespace UniVibe.Application.Services
                     }
                     else
                     {
-                        var suffix = Guid.NewGuid().ToString("N");
-                        existingUser.Email = $"deleted_{suffix}@univibe.local";
-                        existingUser.Username = $"del_{suffix}";
-                        existingUser.FirstName = "Silinmiş";
-                        existingUser.LastName = "Kullanıcı";
-                        existingUser.Bio = null;
-                        existingUser.SocialMediaLink = null;
-                        existingUser.ProfilePictureUrl = null;
-                        existingUser.IsActive = false;
-                        existingUser.IsDeleted = true;
+                        AnonymizeExpiredUser(existingUser);
                     }
                 }
                 else
@@ -415,9 +397,28 @@ namespace UniVibe.Application.Services
 
                 if (academicRecord != null)
                 {
-                    title = string.IsNullOrWhiteSpace(title) ? academicRecord.Title : title;
-                    firstName = string.IsNullOrWhiteSpace(firstName) ? academicRecord.FirstName : firstName;
-                    lastName = string.IsNullOrWhiteSpace(lastName) ? academicRecord.LastName : lastName;
+                    title = !string.IsNullOrWhiteSpace(academicRecord.Title) ? academicRecord.Title : title;
+                    firstName = !string.IsNullOrWhiteSpace(academicRecord.FirstName) ? academicRecord.FirstName : firstName;
+                    lastName = !string.IsNullOrWhiteSpace(academicRecord.LastName) ? academicRecord.LastName : lastName;
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(title))
+                        throw new BadRequestException(_localizer["Auth_TeacherTitleReq"].Value);
+
+                    if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName))
+                        throw new BadRequestException(
+                            _localizer["Auth_TeacherNameReq"]?.Value
+                            ?? "Akademik kayıt için ad ve soyad bilgisi zorunludur.");
+
+                    await _academicDirectoryRepository.AddAsync(new AcademicDirectory
+                    {
+                        UniversityId = matchedUniversity.Id,
+                        Email = normalizedEmail,
+                        Title = title.Trim(),
+                        FirstName = firstName.Trim(),
+                        LastName = lastName.Trim()
+                    }, cancellationToken);
                 }
 
                 if (string.IsNullOrWhiteSpace(title))
@@ -696,9 +697,9 @@ namespace UniVibe.Application.Services
 
                 if (academicRecord != null)
                 {
-                    title = string.IsNullOrWhiteSpace(title) ? academicRecord.Title : title;
-                    firstName = string.IsNullOrWhiteSpace(firstName) ? academicRecord.FirstName : firstName;
-                    lastName = string.IsNullOrWhiteSpace(lastName) ? academicRecord.LastName : lastName;
+                    title = academicRecord.Title;
+                    firstName = academicRecord.FirstName;
+                    lastName = academicRecord.LastName;
                 }
             }
 
@@ -712,6 +713,27 @@ namespace UniVibe.Application.Services
                 firstName,
                 lastName
             );
+        }
+
+        private static void AnonymizeExpiredUser(User user)
+        {
+            var suffix = Guid.NewGuid().ToString("N");
+            user.Email = $"deleted_{suffix}@univibe.local";
+            user.Username = $"del_{suffix}";
+            user.FirstName = "Silinmiş";
+            user.LastName = "Kullanıcı";
+            user.Bio = null;
+            user.SocialMediaLink = null;
+            user.ProfilePictureUrl = null;
+            user.PhoneNumber = string.Empty;
+            user.PasswordHash = string.Empty;
+            user.PasswordResetToken = null;
+            user.ResetTokenExpires = null;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+            user.DateOfBirth = default;
+            user.IsActive = false;
+            user.IsDeleted = true;
         }
 
         private static bool MatchesDomain(string emailDomain, string? configuredDomain, bool allowSubdomains)

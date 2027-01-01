@@ -34,7 +34,6 @@ namespace UniVibe.Application.Middlewares
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Sistemde bir hata oluştu: {Message}", ex.Message);
                 await HandleExceptionAsync(context, ex);
             }
         }
@@ -43,7 +42,7 @@ namespace UniVibe.Application.Middlewares
         {
             if (context.Response.HasStarted)
             {
-                _logger.LogWarning("Yanıt zaten gönderilmeye başlandığı için ExceptionHandlingMiddleware araya giremedi.");
+                _logger.LogError(exception, "Yanıt zaten gönderilmeye başlandığı için ExceptionHandlingMiddleware araya giremedi. Path: {Path}", context.Request.Path);
                 return Task.CompletedTask;
             }
 
@@ -51,6 +50,7 @@ namespace UniVibe.Application.Middlewares
 
             int statusCode;
             string userMessage;
+            bool logAsError = false;
 
             switch (exception)
             {
@@ -81,6 +81,7 @@ namespace UniVibe.Application.Middlewares
                 case { } ex when IsDbUpdateConcurrencyException(ex):
                     statusCode = (int)HttpStatusCode.Conflict;
                     userMessage = _localizer["Error_Conflict"]?.Value ?? "Kayıt başka bir işlem tarafından güncellendi; lütfen tekrar deneyin.";
+                    logAsError = true;
                     break;
 
                 case BadRequestException:
@@ -93,12 +94,27 @@ namespace UniVibe.Application.Middlewares
                     userMessage = context.Request.Path.Value?.EndsWith("/attendees", StringComparison.OrdinalIgnoreCase) == true
                         ? (_localizer["Event_AlreadyJoined"].Value ?? "Bu etkinliğe zaten katıldınız.")
                         : (_localizer["Error_Conflict"].Value ?? "Bu kayıt zaten mevcut.");
+                    logAsError = true;
                     break;
 
                 default:
                     statusCode = (int)HttpStatusCode.InternalServerError;
                     userMessage = _localizer["Error_InternalServer"];
+                    logAsError = true;
                     break;
+            }
+
+            if (logAsError)
+            {
+                _logger.LogError(exception,
+                    "Sunucu/Veritabanı hatası oluştu. Method: {Method}, Path: {Path}, StatusCode: {StatusCode}, Message: {Message}",
+                    context.Request.Method, context.Request.Path, statusCode, exception.Message);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "İstemci/İş kuralı hatası. Method: {Method}, Path: {Path}, StatusCode: {StatusCode}, Type: {ExceptionType}, Message: {Message}",
+                    context.Request.Method, context.Request.Path, statusCode, exception.GetType().Name, exception.Message);
             }
 
             context.Response.StatusCode = statusCode;

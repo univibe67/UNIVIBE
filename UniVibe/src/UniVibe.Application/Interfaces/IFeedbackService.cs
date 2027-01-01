@@ -5,12 +5,12 @@ namespace UniVibe.Application.Interfaces
 {
     public interface IFeedbackService
     {
-        Task<List<FeedbackResponseDto>> GetAllFeedbacksAsync(
+        Task<List<FeedbackResponse>> GetAllFeedbacksAsync(
             CancellationToken cancellationToken = default);
 
         Task<string> CreateFeedbackAsync(
             Guid userId,
-            CreateFeedbackDto dto,
+            CreateFeedbackRequest dto,
             CancellationToken cancellationToken = default);
 
         Task<string> ResolveFeedbackAsync(

@@ -1,9 +1,12 @@
 ﻿using AutoMapper;
 using FluentAssertions;
+using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Moq;
 using UniVibe.Application.Common;
+using UniVibe.Application.DTOs.Event.Requests;
 using UniVibe.Application.DTOs.Event.Responses;
 using UniVibe.Application.Exceptions;
 using UniVibe.Application.Interfaces;
@@ -24,6 +27,7 @@ namespace UniVibe.UnitTests.Services
         private readonly Mock<IStringLocalizer<SharedResources>> _localizerMock;
         private readonly Mock<ILogger<AdminEventService>> _loggerMock;
         private readonly Mock<IEventCancellationJob> _eventCancellationJobMock;
+        private readonly Mock<IValidator<RejectEventRequest>> _rejectEventValidatorMock;
 
         private readonly AdminEventService _adminEventService;
 
@@ -37,6 +41,11 @@ namespace UniVibe.UnitTests.Services
             _localizerMock = new Mock<IStringLocalizer<SharedResources>>();
             _loggerMock = new Mock<ILogger<AdminEventService>>();
             _eventCancellationJobMock = new Mock<IEventCancellationJob>();
+            _rejectEventValidatorMock = new Mock<IValidator<RejectEventRequest>>();
+
+            _rejectEventValidatorMock
+                .Setup(v => v.ValidateAsync(It.IsAny<RejectEventRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ValidationResult());
 
             _adminEventService = new AdminEventService(
                 _eventRepoMock.Object,
@@ -46,7 +55,8 @@ namespace UniVibe.UnitTests.Services
                 _mapperMock.Object,
                 _localizerMock.Object,
                 _loggerMock.Object,
-                _eventCancellationJobMock.Object
+                _eventCancellationJobMock.Object,
+                _rejectEventValidatorMock.Object
             );
         }
 
@@ -241,14 +251,18 @@ namespace UniVibe.UnitTests.Services
             var eventId = Guid.NewGuid();
             string reason = "   ";
 
-            _localizerMock.Setup(l => l["Res_Event_ReasonRequired"])
-                .Returns(new LocalizedString("Res_Event_ReasonRequired", "Red sebebi zorunludur."));
+            _rejectEventValidatorMock
+                .Setup(v => v.ValidateAsync(It.IsAny<RejectEventRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ValidationResult(new[]
+                {
+                    new ValidationFailure(nameof(RejectEventRequest.Reason), "Red sebebi zorunludur.")
+                }));
 
             // Act & Assert
             Func<Task> act = async () => await _adminEventService.RejectEventAsync(eventId, reason);
 
             await act.Should().ThrowAsync<BadRequestException>()
-                .WithMessage("Red sebebi zorunludur.");
+                .WithMessage("*Red sebebi zorunludur.*");
         }
 
         [Fact]
@@ -437,6 +451,7 @@ namespace UniVibe.UnitTests.Services
             _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _eventCancellationJobMock.Verify(j => j.Enqueue(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
         }
+
         [Fact]
         public async Task GetEventDetailsByIdAsync_WhenOrganizerIsSoftDeleted_ShouldStillReturnEventDetails()
         {

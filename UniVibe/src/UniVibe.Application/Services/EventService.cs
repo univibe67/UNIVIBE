@@ -25,7 +25,7 @@ namespace UniVibe.Application.Services
         private readonly IMapper _mapper;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IStringLocalizer<SharedResources> _localizer;
-        private readonly IValidator<CreateEventRequest> _createEventValidator;
+        private readonly IValidator<CreateEventRequest> _CreateEventRequestValidator;
         private readonly IValidator<GetAllEventsRequest> _getAllEventsValidator;
         private readonly IValidator<CancelEventRequest> _cancelEventValidator;
         private readonly IEventCancellationJob _eventCancellationJob;
@@ -37,7 +37,7 @@ namespace UniVibe.Application.Services
             IMapper mapper,
             IUnitOfWork unitOfWork,
             IStringLocalizer<SharedResources> localizer,
-            IValidator<CreateEventRequest> createEventValidator,
+            IValidator<CreateEventRequest> CreateEventRequestValidator,
             IValidator<GetAllEventsRequest> getAllEventsValidator,
             IUserRepository userRepository,
             IValidator<CancelEventRequest> cancelEventValidator,
@@ -51,7 +51,7 @@ namespace UniVibe.Application.Services
             _mapper = mapper;
             _unitOfWork = unitOfWork;
             _localizer = localizer;
-            _createEventValidator = createEventValidator;
+            _CreateEventRequestValidator = CreateEventRequestValidator;
             _getAllEventsValidator = getAllEventsValidator;
             _userRepository = userRepository;
             _cancelEventValidator = cancelEventValidator;
@@ -65,7 +65,7 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            await _createEventValidator.ValidateAndThrowCustomAsync(request);
+            await _CreateEventRequestValidator.ValidateAndThrowCustomAsync(request);
 
             var categoryExists = await _categoryRepository.AnyAsync(
                 c => c.Id == request.CategoryId,
@@ -239,7 +239,9 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            var myEvents = await _eventRepository.GetAllEventsByUserIdAsync(userId, cancellationToken);
+            var myEvents = await _eventRepository.GetAllEventsByUserIdAsync(
+                userId,
+                cancellationToken: cancellationToken);
 
             if (myEvents == null || myEvents.Count == 0)
                 return new List<EventDetailResponse>();
@@ -269,7 +271,9 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            var events = await _eventRepository.GetJoinedEventsByUserIdAsync(userId, cancellationToken);
+            var events = await _eventRepository.GetJoinedEventsByUserIdAsync(
+                userId,
+                cancellationToken: cancellationToken);
 
             if (events == null || !events.Any())
                 return new List<EventDetailResponse>();
@@ -308,6 +312,9 @@ namespace UniVibe.Application.Services
 
                 if (eventEntity == null)
                     throw new NotFoundException(_localizer["Event_NotFound"].Value);
+
+                if (!eventEntity.IsActive)
+                    throw new BadRequestException(_localizer["Event_NotActive"]?.Value ?? "Bu etkinlik aktif değil.");
 
                 if (eventEntity.Status != EventStatus.Approved)
                     throw new BadRequestException(_localizer["Event_NotApproved"].Value);
@@ -424,6 +431,11 @@ namespace UniVibe.Application.Services
 
             if (existingEvent.Status == EventStatus.Cancelled)
                 throw new BadRequestException(_localizer["Event_AlreadyCancelled"].Value);
+
+            if (existingEvent.Status != EventStatus.Pending && existingEvent.Status != EventStatus.Approved)
+                throw new BadRequestException(
+                    _localizer["Event_CannotCancelStatus"]?.Value
+                    ?? "Yalnızca beklemede veya onaylanmış etkinlikler iptal edilebilir.");
 
             var timeDifference = existingEvent.EventDate - DateTime.UtcNow;
 

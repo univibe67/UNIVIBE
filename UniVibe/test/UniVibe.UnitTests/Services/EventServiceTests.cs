@@ -607,8 +607,11 @@ namespace UniVibe.UnitTests.Services
                 new() { Id = events[1].Id, Title = "Geçmiş Etkinlik" }
             };
 
-            _eventRepoMock
-                .Setup(r => r.GetAllEventsByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            _eventRepoMock.Setup(r => r.GetAllEventsByUserIdAsync(
+                    userId,
+                    It.IsAny<int>(),
+                    It.IsAny<int>(),
+                    It.IsAny<CancellationToken>()))
                 .ReturnsAsync(events);
 
             _mapperMock

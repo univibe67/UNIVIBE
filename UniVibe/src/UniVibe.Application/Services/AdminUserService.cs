@@ -77,7 +77,7 @@ namespace UniVibe.Application.Services
                 trackChanges: true,
                 cancellationToken: cancellationToken);
 
-            if (user == null)
+            if (user == null || user.IsDeleted)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
 
             user.Role = newRole;
@@ -123,6 +123,31 @@ namespace UniVibe.Application.Services
             if (user == null)
                 throw new NotFoundException(_localizer["Res_User_NotFound"].Value);
 
+            if (user.Email.StartsWith("deleted_", StringComparison.OrdinalIgnoreCase) &&
+                user.Email.EndsWith("@univibe.local", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BadRequestException(
+                    _localizer["Admin_CannotActivateAnonymizedUser"]?.Value
+                    ?? "Anonimleştirilmiş bir kullanıcı hesabı tekrar aktif edilemez.");
+            }
+
+            var normalizedEmail = user.Email.Trim().ToLowerInvariant();
+            var normalizedUsername = user.Username.Trim().ToLowerInvariant();
+
+            var emailTaken = await _userRepository.AnyAsync(
+                u => u.Id != user.Id && !u.IsDeleted && u.Email.ToLower() == normalizedEmail,
+                cancellationToken: cancellationToken);
+
+            if (emailTaken)
+                throw new ConflictException(_localizer["Auth_EmailAlreadyActive"].Value);
+
+            var usernameTaken = await _userRepository.AnyAsync(
+                u => u.Id != user.Id && !u.IsDeleted && u.Username.ToLower() == normalizedUsername,
+                cancellationToken: cancellationToken);
+
+            if (usernameTaken)
+                throw new ConflictException(_localizer["Auth_UsernameTaken"].Value);
+
             user.IsActive = true;
             user.IsDeleted = false;
             user.IsBannedByAdmin = false;
@@ -134,9 +159,9 @@ namespace UniVibe.Application.Services
         }
 
         public async Task<string> DeleteUserAsync(
-    Guid userId,
-    Guid currentAdminId,
-    CancellationToken cancellationToken = default)
+            Guid userId,
+            Guid currentAdminId,
+            CancellationToken cancellationToken = default)
         {
             if (currentAdminId == userId)
                 throw new BadRequestException(_localizer["Admin_CannotDeleteOwnAccount"].Value);
