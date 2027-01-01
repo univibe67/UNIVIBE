@@ -25,7 +25,7 @@ namespace UniVibe.Application.Services
         private readonly IMapper _mapper;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IStringLocalizer<SharedResources> _localizer;
-        private readonly IValidator<CreateEventRequest> _CreateEventRequestValidator;
+        private readonly IValidator<CreateEventRequest> _createEventRequestValidator;
         private readonly IValidator<GetAllEventsRequest> _getAllEventsValidator;
         private readonly IValidator<CancelEventRequest> _cancelEventValidator;
         private readonly IEventCancellationJob _eventCancellationJob;
@@ -37,7 +37,7 @@ namespace UniVibe.Application.Services
             IMapper mapper,
             IUnitOfWork unitOfWork,
             IStringLocalizer<SharedResources> localizer,
-            IValidator<CreateEventRequest> CreateEventRequestValidator,
+            IValidator<CreateEventRequest> createEventRequestValidator,
             IValidator<GetAllEventsRequest> getAllEventsValidator,
             IUserRepository userRepository,
             IValidator<CancelEventRequest> cancelEventValidator,
@@ -51,7 +51,7 @@ namespace UniVibe.Application.Services
             _mapper = mapper;
             _unitOfWork = unitOfWork;
             _localizer = localizer;
-            _CreateEventRequestValidator = CreateEventRequestValidator;
+            _createEventRequestValidator = createEventRequestValidator;
             _getAllEventsValidator = getAllEventsValidator;
             _userRepository = userRepository;
             _cancelEventValidator = cancelEventValidator;
@@ -65,7 +65,7 @@ namespace UniVibe.Application.Services
             Guid userId,
             CancellationToken cancellationToken = default)
         {
-            await _CreateEventRequestValidator.ValidateAndThrowCustomAsync(request);
+            await _createEventRequestValidator.ValidateAndThrowCustomAsync(request);
 
             var categoryExists = await _categoryRepository.AnyAsync(
                 c => c.Id == request.CategoryId,
@@ -146,35 +146,23 @@ namespace UniVibe.Application.Services
 
             var statusFilter = isAdmin ? request.Status : EventStatus.Approved;
 
-            var (items, totalCount) = await _eventRepository.GetPagedEventsAsync(
+            var (eventDetailResponses, totalCount) = await _eventRepository.GetPagedEventDetailResponsesAsync(
                 request.PageNumber,
                 request.PageSize,
+                currentUserId,
                 request.OnlyActive,
                 request.SearchTerm,
                 request.CategoryId,
                 statusFilter,
                 cancellationToken);
 
-            var eventDetailResponses = _mapper.Map<List<EventDetailResponse>>(items);
-
-            var eventIds = items.Select(i => i.Id).ToList();
-
-            var joinedEventIds = await _eventRepository.GetJoinedEventIdsByUserAsync(eventIds, currentUserId, cancellationToken);
-
-            var joinedEventIdSet = joinedEventIds.ToHashSet();
-
-            var itemDict = items.ToDictionary(i => i.Id);
-
             foreach (var response in eventDetailResponses)
             {
-                if (itemDict.TryGetValue(response.Id, out var original))
+                if (!string.IsNullOrEmpty(response.CategoryName))
                 {
-                    response.IsCreator = (original.UserId == currentUserId);
-                    response.IsJoined = joinedEventIdSet.Contains(original.Id);
+                    response.CategoryName = _localizer[response.CategoryName].Value;
                 }
             }
-
-            eventDetailResponses.MapListWithLocalization(items, _localizer);
 
             return new PaginatedResult<EventDetailResponse>
             {
@@ -228,7 +216,6 @@ namespace UniVibe.Application.Services
             }
 
             eventDetailResponse.MapWithLocalization(eventEntity, _localizer);
-
             eventDetailResponse.IsCreator = isCreator;
             eventDetailResponse.IsJoined = isJoined;
 
@@ -243,7 +230,7 @@ namespace UniVibe.Application.Services
                 userId,
                 cancellationToken: cancellationToken);
 
-            if (myEvents == null || myEvents.Count == 0)
+            if (myEvents.Count == 0)
                 return new List<EventDetailResponse>();
 
             var eventDetailResponses = _mapper.Map<List<EventDetailResponse>>(myEvents);
@@ -275,17 +262,17 @@ namespace UniVibe.Application.Services
                 userId,
                 cancellationToken: cancellationToken);
 
-            if (events == null || !events.Any())
+            if (events.Count == 0)
                 return new List<EventDetailResponse>();
 
             var eventDetailResponses = _mapper.Map<List<EventDetailResponse>>(events);
 
-            for (int i = 0; i < events.Count; i++)
+            for (var i = 0; i < events.Count; i++)
             {
                 var eventEntity = events[i];
                 var response = eventDetailResponses[i];
 
-                response.IsCreator = (eventEntity.UserId == userId);
+                response.IsCreator = eventEntity.UserId == userId;
                 response.IsJoined = true;
             }
 
@@ -363,7 +350,7 @@ namespace UniVibe.Application.Services
 
                         if (stayedDuration.TotalMinutes <= 3 && timeSinceLeft.TotalMinutes < 5)
                         {
-                            int remainingMinutes = Math.Max(1, (int)Math.Ceiling(5 - timeSinceLeft.TotalMinutes));
+                            var remainingMinutes = Math.Max(1, (int)Math.Ceiling(5 - timeSinceLeft.TotalMinutes));
                             throw new BadRequestException(
                                 _localizer["Event_RejoinCooldown", remainingMinutes]?.Value
                                 ?? $"Etkinliğe kısa sürede katılıp ayrıldığınız için {remainingMinutes} dakika boyunca tekrar katılamazsınız.");
@@ -456,9 +443,9 @@ namespace UniVibe.Application.Services
                 var organizer = await _userRepository.GetUserWithDetailsByIdAsync(userId, cancellationToken);
                 if (organizer != null && !string.IsNullOrEmpty(organizer.Email))
                 {
-                    string organizerSubject = _localizer["EventCancelledOrganizerSubject"].Value;
-                    string organizerTemplate = _localizer["EventCancelledOrganizerBody"].Value;
-                    string organizerBody = string.Format(organizerTemplate, organizer.FirstName, existingEvent.Title, request.Reason);
+                    var organizerSubject = _localizer["EventCancelledOrganizerSubject"].Value;
+                    var organizerTemplate = _localizer["EventCancelledOrganizerBody"].Value;
+                    var organizerBody = string.Format(organizerTemplate, organizer.FirstName, existingEvent.Title, request.Reason);
 
                     await _emailService.SendEmailAsync(organizer.Email, organizerSubject, organizerBody, cancellationToken);
                 }
@@ -509,7 +496,7 @@ namespace UniVibe.Application.Services
 
             var participants = await _eventRepository.GetParticipantsByEventIdAsync(eventId, cancellationToken);
 
-            if (participants == null || !participants.Any())
+            if (participants.Count == 0)
                 return new List<ParticipantResponse>();
 
             return _mapper.Map<List<ParticipantResponse>>(participants);

@@ -121,6 +121,8 @@ namespace UniVibe.Infrastructure.Persistence.Context
                 entity.HasIndex(e => e.EventDate);
                 entity.HasIndex(e => e.Status);
                 entity.HasIndex(e => e.UserId);
+                entity.HasIndex(e => new { e.Status, e.IsActive, e.EventDate })
+                      .HasFilter(@"""IsDeleted"" = false");
             });
 
             modelBuilder.Entity<EventAttendee>(entity =>
@@ -129,6 +131,9 @@ namespace UniVibe.Infrastructure.Persistence.Context
 
                 entity.HasIndex(ea => new { ea.EventId, ea.UserId })
                       .IsUnique()
+                      .HasFilter(@"""IsDeleted"" = false");
+
+                entity.HasIndex(ea => ea.EventId)
                       .HasFilter(@"""IsDeleted"" = false");
 
                 entity.HasOne(ea => ea.Event)

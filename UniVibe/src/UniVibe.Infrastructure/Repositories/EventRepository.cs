@@ -345,5 +345,57 @@ namespace UniVibe.Infrastructure.Repositories
 
             return query;
         }
+         public async Task<(List<EventDetailResponse> Items, int TotalCount)> GetPagedEventDetailResponsesAsync(
+            int pageNumber,
+            int pageSize,
+            Guid currentUserId,
+            bool onlyActive = true,
+            string? searchTerm = null,
+            Guid? categoryId = null,
+            EventStatus? status = null,
+            CancellationToken cancellationToken = default)
+        {
+            pageNumber = pageNumber < 1 ? 1 : pageNumber;
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var filteredQuery = BuildFilteredEventsQuery(onlyActive, searchTerm, categoryId, status);
+            var totalCount = await filteredQuery.CountAsync(cancellationToken);
+
+            var items = await filteredQuery
+                .OrderBy(e => e.EventDate)
+                .ThenBy(e => e.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(e => new EventDetailResponse
+                {
+                    Id = e.Id,
+                    UserId = e.UserId,
+                    Title = e.Title,
+                    Description = e.Description ?? string.Empty,
+                    EventDate = e.EventDate,
+                    CategoryId = e.CategoryId,
+                    Location = e.Location ?? string.Empty,
+                    ImageUrl = e.ImageUrl,
+                    CategoryName = e.Category != null ? e.Category.Name : string.Empty,
+                    CreatorName = e.User != null ? e.User.FirstName + " " + e.User.LastName : string.Empty,
+                    Department = e.User != null && e.User.Department != null ? e.User.Department.Name : null,
+                    Grade = e.User != null ? e.User.Grade : null,
+                    IsCreator = e.UserId == currentUserId,
+                    IsJoined = e.Attendees.Any(a => a.UserId == currentUserId && !a.IsDeleted),
+                    RejectionReason = e.RejectionReason,
+                    IsDeleted = e.IsDeleted,
+                    Status = e.Status,
+                    CancellationReason = e.CancellationReason,
+                    ParticipantCount = e.Attendees.Count(a => !a.IsDeleted),
+                    MinGrade = e.MinGrade.HasValue ? (GradeLevel?)e.MinGrade.Value : null,
+                    MaxGrade = e.MaxGrade.HasValue ? (GradeLevel?)e.MaxGrade.Value : null,
+                    Capacity = e.Capacity,
+                    TargetFaculty = e.TargetFaculty,
+                    TargetDepartment = e.TargetDepartment
+                })
+                .ToListAsync(cancellationToken);
+
+            return (items, totalCount);
+        }
     }
 }
