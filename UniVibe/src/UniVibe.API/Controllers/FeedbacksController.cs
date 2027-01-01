@@ -21,7 +21,7 @@ namespace UniVibe.API.Controllers
 
         [HttpPost]
         public async Task<IActionResult> Create(
-            [FromBody] CreateFeedbackDto dto,
+            [FromBody] CreateFeedbackRequest dto,
             CancellationToken cancellationToken = default)
         {
             var userId = User.GetUserId();
@@ -35,7 +35,7 @@ namespace UniVibe.API.Controllers
         public async Task<IActionResult> GetAll(CancellationToken cancellationToken = default)
         {
             var feedbacks = await _feedbackService.GetAllFeedbacksAsync(cancellationToken);
-            return Ok(ApiResponse<List<FeedbackResponseDto>>.Success(feedbacks));
+            return Ok(ApiResponse<List<FeedbackResponse>>.Success(feedbacks));
         }
 
         [HttpPatch("{id:guid}/resolution")]

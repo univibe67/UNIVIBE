@@ -20,7 +20,7 @@ namespace UniVibe.UnitTests.Services
         private readonly Mock<IUnitOfWork> _unitOfWorkMock;
         private readonly Mock<IMapper> _mapperMock;
         private readonly Mock<IStringLocalizer<SharedResources>> _localizerMock;
-        private readonly IValidator<CreateFeedbackDto> _createValidator; // Mock yerine gerçek/inline validator
+        private readonly IValidator<CreateFeedbackRequest> _createValidator; // Mock yerine gerçek/inline validator
 
         private readonly FeedbackService _feedbackService;
 
@@ -33,7 +33,7 @@ namespace UniVibe.UnitTests.Services
 
             // 💡 ÇÖZÜM: Mock yerine FluentValidation'ın InlineValidator nesnesini kullanıyoruz.
             // Bu sayede ValidateAndThrowCustomAsync extension metodu patlamadan sorunsuz çalışır.
-            _createValidator = new InlineValidator<CreateFeedbackDto>();
+            _createValidator = new InlineValidator<CreateFeedbackRequest>();
 
             _feedbackService = new FeedbackService(
                 _feedbackRepoMock.Object,
@@ -48,22 +48,22 @@ namespace UniVibe.UnitTests.Services
         // 1. TESTS FOR GetAllFeedbacksAsync
         // ==========================================
         [Fact]
-        public async Task GetAllFeedbacksAsync_ShouldReturnListOfFeedbackResponseDtos()
+        public async Task GetAllFeedbacksAsync_ShouldReturnListOfFeedbackResponses()
         {
             // Arrange
             var feedbacks = new List<Feedback>
             {
                 new Feedback { Id = Guid.NewGuid(), Subject = "Test 1", Message = "Msg 1" }
             };
-            var expectedResponse = new List<FeedbackResponseDto>
+            var expectedResponse = new List<FeedbackResponse>
             {
-                new FeedbackResponseDto { Subject = "Test 1", Message = "Msg 1" }
+                new FeedbackResponse { Subject = "Test 1", Message = "Msg 1" }
             };
 
             _feedbackRepoMock.Setup(r => r.GetAllFeedbacksWithUserAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(feedbacks);
 
-            _mapperMock.Setup(m => m.Map<List<FeedbackResponseDto>>(feedbacks))
+            _mapperMock.Setup(m => m.Map<List<FeedbackResponse>>(feedbacks))
                 .Returns(expectedResponse);
 
             // Act
@@ -83,7 +83,7 @@ namespace UniVibe.UnitTests.Services
         {
             // Arrange
             var userId = Guid.NewGuid();
-            var dto = new CreateFeedbackDto { Subject = "Bug", Message = "Error occurred" };
+            var dto = new CreateFeedbackRequest { Subject = "Bug", Message = "Error occurred" };
 
             // Günlük limit 2 ve kullanıcı zaten 2 tane atmış
             _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId, It.IsAny<CancellationToken>()))
@@ -104,7 +104,7 @@ namespace UniVibe.UnitTests.Services
         {
             // Arrange
             var userId = Guid.NewGuid();
-            var dto = new CreateFeedbackDto { Subject = "Bug", Message = "Error occurred" };
+            var dto = new CreateFeedbackRequest { Subject = "Bug", Message = "Error occurred" };
 
             // Bugün hiç feedback atmamış (< 2)
             _feedbackRepoMock.Setup(r => r.GetTodayFeedbackCountByUserIdAsync(userId, It.IsAny<CancellationToken>()))

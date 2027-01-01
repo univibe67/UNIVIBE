@@ -5,9 +5,9 @@ using UniVibe.Application.DTOs.Feedback.Request;
 
 namespace UniVibe.Application.Validators.Feedback;
 
-public sealed class CreateFeedbackDtoValidator : AbstractValidator<CreateFeedbackDto>
+public sealed class CreateFeedbackRequestValidator : AbstractValidator<CreateFeedbackRequest>
 {
-    public CreateFeedbackDtoValidator(IStringLocalizer<SharedResources> localizer)
+    public CreateFeedbackRequestValidator(IStringLocalizer<SharedResources> localizer)
     {
         RuleFor(x => x.Subject)
             .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)

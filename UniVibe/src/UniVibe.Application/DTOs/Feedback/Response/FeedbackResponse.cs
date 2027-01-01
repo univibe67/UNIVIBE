@@ -1,6 +1,6 @@
 ﻿namespace UniVibe.Application.DTOs.Feedback.Response
 {
-    public class FeedbackResponseDto
+    public class FeedbackResponse
     {
         public Guid Id { get; set; }
         public string? Subject { get; set; }

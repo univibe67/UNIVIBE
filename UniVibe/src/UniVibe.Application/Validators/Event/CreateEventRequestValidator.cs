@@ -5,9 +5,9 @@ using UniVibe.Application.DTOs.Event.Requests;
 
 namespace UniVibe.Application.Validators.Event
 {
-    public class CreateEventValidator : AbstractValidator<CreateEventRequest>
+    public class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
     {
-        public CreateEventValidator(IStringLocalizer<SharedResources> localizer)
+        public CreateEventRequestValidator(IStringLocalizer<SharedResources> localizer)
         {
             RuleFor(x => x.Title)
                 .NotEmpty().WithMessage(x => localizer["Val_Required"].Value)
