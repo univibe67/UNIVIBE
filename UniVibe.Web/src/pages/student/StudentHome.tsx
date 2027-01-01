@@ -123,10 +123,6 @@ export default function StudentHome() {
     return () => window.clearTimeout(timer);
   }, [fetchEvents, pageNumber, search]);
 
-  useEffect(() => {
-    setPageNumber(1);
-  }, [search, category, dateFilter]);
-
   const { openDetail, openComments, detailProps, chatProps } = useEventDialogs({
     onChanged: refreshAll,
   });
@@ -193,7 +189,7 @@ export default function StudentHome() {
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             <article
               onClick={() => void openDetail(myEvent, { isCreator: true })}
-              className="group flex cursor-pointer items-center gap-3 rounded-2xl bg-white p-2.5 shadow-card ring-1 ring-brand-200/80 transition hover:-translate-y-0.5 hover:ring-brand-400"
+              className="group flex cursor-pointer items-center gap-3 rounded-2xl bg-white p-2.5 shadow-card ring-1 ring-brand-200/80 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:ring-brand-400"
             >
               <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-ink-100 sm:size-20">
                 <EventCover
@@ -262,14 +258,23 @@ export default function StudentHome() {
           <SearchInput
             className="sm:w-72"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPageNumber(1);
+            }}
             placeholder={t("Student_SearchPlaceholder")}
             aria-label={t("Student_SearchPlaceholder")}
           />
         </div>
 
         <div className="mt-3.5 mb-4 flex flex-wrap items-center justify-between gap-2.5">
-          <CategoryChips value={category} onChange={setCategory} />
+          <CategoryChips
+            value={category}
+            onChange={(value) => {
+              setCategory(value);
+              setPageNumber(1);
+            }}
+          />
 
           <div className="inline-flex rounded-xl bg-white p-1 shadow-card ring-1 ring-ink-200/70">
             {(
@@ -282,7 +287,10 @@ export default function StudentHome() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setDateFilter(tab.id)}
+                onClick={() => {
+                  setDateFilter(tab.id);
+                  setPageNumber(1);
+                }}
                 className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                   dateFilter === tab.id ? "bg-brand-50 text-brand-700" : "text-ink-500 hover:text-ink-900"
                 }`}
@@ -317,7 +325,7 @@ export default function StudentHome() {
                 <article
                   key={event.id}
                   onClick={() => void openDetail(event)}
-                  className="group flex cursor-pointer items-center gap-3 rounded-2xl bg-white p-2.5 shadow-card ring-1 ring-ink-200/70 transition hover:-translate-y-0.5 hover:ring-brand-300"
+                  className="group flex cursor-pointer items-center gap-3 rounded-2xl bg-white p-2.5 shadow-card ring-1 ring-ink-200/70 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:ring-brand-300"
                 >
                   <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-ink-100 sm:size-20">
                     <EventCover
@@ -380,7 +388,10 @@ export default function StudentHome() {
                   variant="secondary"
                   size="sm"
                   disabled={pageNumber <= 1}
-                  onClick={() => setPageNumber((prev) => Math.max(1, prev - 1))}
+                  onClick={() => {
+                    setPageNumber((prev) => Math.max(1, prev - 1));
+                    window.scrollTo({ top: 0, behavior: "auto" });
+                  }}
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
                   {t("UI_Previous", { defaultValue: "Önceki" })}
@@ -392,7 +403,10 @@ export default function StudentHome() {
                   variant="secondary"
                   size="sm"
                   disabled={pageNumber >= totalPages}
-                  onClick={() => setPageNumber((prev) => Math.min(totalPages, prev + 1))}
+                  onClick={() => {
+                    setPageNumber((prev) => Math.min(totalPages, prev + 1));
+                    window.scrollTo({ top: 0, behavior: "auto" });
+                  }}
                 >
                   {t("UI_Next", { defaultValue: "Sonraki" })}
                   <ChevronRight size={16} aria-hidden="true" />
@@ -412,6 +426,7 @@ export default function StudentHome() {
                   setSearch("");
                   setCategory("");
                   setDateFilter("all");
+                  setPageNumber(1);
                 }}
               >
                 {t("UI_ClearFilters")}

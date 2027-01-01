@@ -108,7 +108,7 @@ export default function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
-        className="animate-fade-in absolute inset-0 bg-ink-900/55 backdrop-blur-[2px]"
+        className="animate-fade-in absolute inset-0 bg-ink-900/60"
         onClick={dismissible ? onClose : undefined}
         aria-hidden="true"
       />
@@ -129,7 +129,7 @@ export default function Modal({
             aria-label={t("Admin_Close")}
             className={`absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full transition-colors ${
               bare
-                ? "bg-ink-900/55 text-white backdrop-blur-sm hover:bg-ink-900/75"
+                ? "bg-ink-900/70 text-white hover:bg-ink-900/85"
                 : "text-ink-500 hover:bg-ink-100 hover:text-ink-900"
             }`}
           >
