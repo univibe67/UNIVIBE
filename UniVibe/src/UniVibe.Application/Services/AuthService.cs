@@ -174,16 +174,7 @@ namespace UniVibe.Application.Services
                     }
                     else
                     {
-                        var suffix = Guid.NewGuid().ToString("N");
-                        existingUser.Email = $"deleted_{suffix}@univibe.local";
-                        existingUser.Username = $"del_{suffix}";
-                        existingUser.FirstName = "Silinmiş";
-                        existingUser.LastName = "Kullanıcı";
-                        existingUser.Bio = null;
-                        existingUser.SocialMediaLink = null;
-                        existingUser.ProfilePictureUrl = null;
-                        existingUser.IsActive = false;
-                        existingUser.IsDeleted = true;
+                        AnonymizeExpiredUser(existingUser);
                     }
                 }
                 else
@@ -339,16 +330,7 @@ namespace UniVibe.Application.Services
                     }
                     else
                     {
-                        var suffix = Guid.NewGuid().ToString("N");
-                        existingUser.Email = $"deleted_{suffix}@univibe.local";
-                        existingUser.Username = $"del_{suffix}";
-                        existingUser.FirstName = "Silinmiş";
-                        existingUser.LastName = "Kullanıcı";
-                        existingUser.Bio = null;
-                        existingUser.SocialMediaLink = null;
-                        existingUser.ProfilePictureUrl = null;
-                        existingUser.IsActive = false;
-                        existingUser.IsDeleted = true;
+                        AnonymizeExpiredUser(existingUser);
                     }
                 }
                 else
@@ -712,6 +694,27 @@ namespace UniVibe.Application.Services
                 firstName,
                 lastName
             );
+        }
+
+        private static void AnonymizeExpiredUser(User user)
+        {
+            var suffix = Guid.NewGuid().ToString("N");
+            user.Email = $"deleted_{suffix}@univibe.local";
+            user.Username = $"del_{suffix}";
+            user.FirstName = "Silinmiş";
+            user.LastName = "Kullanıcı";
+            user.Bio = null;
+            user.SocialMediaLink = null;
+            user.ProfilePictureUrl = null;
+            user.PhoneNumber = null;
+            user.PasswordHash = string.Empty;
+            user.PasswordResetToken = null;
+            user.ResetTokenExpires = null;
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+            user.DateOfBirth = default;
+            user.IsActive = false;
+            user.IsDeleted = true;
         }
 
         private static bool MatchesDomain(string emailDomain, string? configuredDomain, bool allowSubdomains)
