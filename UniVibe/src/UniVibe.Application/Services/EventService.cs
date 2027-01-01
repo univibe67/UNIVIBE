@@ -313,6 +313,9 @@ namespace UniVibe.Application.Services
                 if (eventEntity == null)
                     throw new NotFoundException(_localizer["Event_NotFound"].Value);
 
+                if (!eventEntity.IsActive)
+                    throw new BadRequestException(_localizer["Event_NotActive"]?.Value ?? "Bu etkinlik aktif değil.");
+
                 if (eventEntity.Status != EventStatus.Approved)
                     throw new BadRequestException(_localizer["Event_NotApproved"].Value);
 
