@@ -54,47 +54,53 @@ namespace UniVibe.Infrastructure.Services
             var threshold = utcNow.AddHours(-CompletionDelayHours);
 
             var expiredEvents = await _context.Events
-                .Include(e => e.User)
+                .AsNoTracking()
                 .Where(e => e.EventDate < threshold && e.Status == EventStatus.Approved)
+                .Select(e => new
+                {
+                    e.Id,
+                    e.Title,
+                    OrganizerEmail = e.User != null ? e.User.Email : null,
+                    OrganizerFirstName = e.User != null ? e.User.FirstName : null
+                })
                 .ToListAsync(cancellationToken);
+
+            if (expiredEvents.Count == 0)
+                return;
+
+            var ids = expiredEvents.Select(e => e.Id).ToList();
+
+            await _context.Events
+                .Where(e => ids.Contains(e.Id) && e.Status == EventStatus.Approved)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(e => e.Status, EventStatus.Completed)
+                    .SetProperty(e => e.UpdatedAt, utcNow),
+                    cancellationToken);
 
             foreach (var ev in expiredEvents)
             {
-                ev.Status = EventStatus.Completed;
-                ev.UpdatedAt = utcNow;
-
-                await _context.SaveChangesAsync(cancellationToken);
-
-                if (ev.User != null && !string.IsNullOrWhiteSpace(ev.User.Email))
+                if (!string.IsNullOrWhiteSpace(ev.OrganizerEmail))
                 {
                     var subject = _localizer["EventCompletedSubject"].Value;
                     var body = string.Format(
                         _localizer["EventCompletedBody"].Value,
-                        ev.User.FirstName,
+                        ev.OrganizerFirstName,
                         ev.Title);
 
-                    EnqueueEmail(ev.User.Email, subject, body, ev.Id, "Completion");
+                    EnqueueEmail(ev.OrganizerEmail, subject, body, ev.Id, "Completion");
                 }
             }
         }
 
         private async Task RejectExpiredPendingEventsAsync(DateTime utcNow, CancellationToken cancellationToken)
         {
-            var expiredPendingEvents = await _context.Events
+            await _context.Events
                 .Where(e => e.Status == EventStatus.Pending && e.EventDate < utcNow)
-                .ToListAsync(cancellationToken);
-
-            if (expiredPendingEvents.Count == 0)
-                return;
-
-            foreach (var pendingEv in expiredPendingEvents)
-            {
-                pendingEv.Status = EventStatus.Rejected;
-                pendingEv.RejectionReason = "Etkinlik tarihi onaylanmadan geçtiği için reddedildi.";
-                pendingEv.UpdatedAt = utcNow;
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(e => e.Status, EventStatus.Rejected)
+                    .SetProperty(e => e.RejectionReason, "Etkinlik tarihi onaylanmadan geçtiği için reddedildi.")
+                    .SetProperty(e => e.UpdatedAt, utcNow),
+                    cancellationToken);
         }
 
         private async Task DispatchUpcomingEventRemindersAsync(DateTime utcNow, CancellationToken cancellationToken)
@@ -102,17 +108,40 @@ namespace UniVibe.Infrastructure.Services
             var reminderWindowEnd = utcNow.AddHours(ReminderLeadHours);
 
             var upcomingEvents = await _context.Events
-                .Include(e => e.User)
-                .Include(e => e.Attendees)
-                    .ThenInclude(ea => ea.User)
+                .AsNoTracking()
                 .Where(e => e.EventDate <= reminderWindowEnd &&
                             e.EventDate > utcNow &&
                             e.Status == EventStatus.Approved &&
                             !e.IsReminderSent)
+                .Select(e => new
+                {
+                    e.Id,
+                    e.Title,
+                    e.EventDate,
+                    OrganizerEmail = e.User != null ? e.User.Email : null,
+                    OrganizerFirstName = e.User != null ? e.User.FirstName : null,
+                    Attendees = e.Attendees
+                        .Where(a => !a.IsDeleted && a.User != null && a.User.Email != null)
+                        .Select(a => new
+                        {
+                            a.User!.Email,
+                            a.User.FirstName
+                        })
+                        .ToList()
+                })
                 .ToListAsync(cancellationToken);
 
             if (upcomingEvents.Count == 0)
                 return;
+
+            var ids = upcomingEvents.Select(e => e.Id).ToList();
+
+            await _context.Events
+                .Where(e => ids.Contains(e.Id) && !e.IsReminderSent)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(e => e.IsReminderSent, true)
+                    .SetProperty(e => e.UpdatedAt, utcNow),
+                    cancellationToken);
 
             var turkeyTimeZone = GetTurkeyTimeZone();
 
@@ -123,11 +152,7 @@ namespace UniVibe.Infrastructure.Services
                 var formattedTime = localEventTime.ToString("HH:mm");
                 var remainingMinutes = Math.Max(0, (int)Math.Round((ev.EventDate - utcNow).TotalMinutes));
 
-                ev.IsReminderSent = true;
-                ev.UpdatedAt = utcNow;
-                await _context.SaveChangesAsync(cancellationToken);
-
-                if (ev.User != null && !string.IsNullOrWhiteSpace(ev.User.Email))
+                if (!string.IsNullOrWhiteSpace(ev.OrganizerEmail))
                 {
                     var organizerSubject = string.Format(
                         _localizer["OrganizerReminderSubject"].Value,
@@ -136,24 +161,17 @@ namespace UniVibe.Infrastructure.Services
 
                     var organizerBody = string.Format(
                         _localizer["OrganizerReminderBody"].Value,
-                        ev.User.FirstName,
+                        ev.OrganizerFirstName,
                         ev.Title,
                         formattedTime,
                         remainingMinutes);
 
-                    EnqueueEmail(ev.User.Email, organizerSubject, organizerBody, ev.Id, "OrganizerReminder");
+                    EnqueueEmail(ev.OrganizerEmail, organizerSubject, organizerBody, ev.Id, "OrganizerReminder");
                 }
 
-                if (ev.Attendees == null)
-                    continue;
-
-                foreach (var attendeeRelation in ev.Attendees)
+                foreach (var attendee in ev.Attendees)
                 {
-                    if (attendeeRelation.IsDeleted)
-                        continue;
-
-                    var attendee = attendeeRelation.User;
-                    if (attendee == null || string.IsNullOrWhiteSpace(attendee.Email))
+                    if (string.IsNullOrWhiteSpace(attendee.Email))
                         continue;
 
                     var attendeeSubject = string.Format(
