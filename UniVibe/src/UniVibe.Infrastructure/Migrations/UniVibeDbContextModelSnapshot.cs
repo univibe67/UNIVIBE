@@ -17,7 +17,7 @@ namespace UniVibe.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -192,6 +192,9 @@ namespace UniVibe.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("Status", "IsActive", "EventDate")
+                        .HasFilter("\"IsDeleted\" = false");
+
                     b.ToTable("Events");
                 });
 
@@ -223,6 +226,9 @@ namespace UniVibe.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .HasFilter("\"IsDeleted\" = false");
 
                     b.HasIndex("UserId");
 

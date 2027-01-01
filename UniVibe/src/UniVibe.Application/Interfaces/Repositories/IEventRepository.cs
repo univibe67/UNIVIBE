@@ -92,5 +92,14 @@ namespace UniVibe.Application.Interfaces.Repositories
         Task LockEventForUpdateAsync(
             Guid eventId,
             CancellationToken cancellationToken = default);
+        Task<(List<EventDetailResponse> Items, int TotalCount)> GetPagedEventDetailResponsesAsync(
+            int pageNumber,
+            int pageSize,
+            Guid currentUserId,
+            bool onlyActive = true,
+            string? searchTerm = null,
+            Guid? categoryId = null,
+            EventStatus? status = null,
+            CancellationToken cancellationToken = default);
     }
 }

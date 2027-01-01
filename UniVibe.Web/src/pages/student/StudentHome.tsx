@@ -43,8 +43,48 @@ type DateFilter = "all" | "today" | "week";
 const PAGE_SIZE = 12;
 const normalize = (value?: string) => (value ?? "").toLocaleLowerCase("tr-TR");
 
+let activeMyEventRequest: Promise<EventItem | null> | null = null;
+
+function requestMyActiveEvent(): Promise<EventItem | null> {
+  if (activeMyEventRequest) {
+    return activeMyEventRequest;
+  }
+
+  const token = Symbol("active-my-event");
+  let currentToken: symbol | null = token;
+
+  const request = (async () => {
+    try {
+      const response = await api.get("/events/active/me");
+      const created = unwrap<EventItem>(response);
+
+      if (!created?.id) return null;
+
+      const status = effectiveEventStatus(created);
+      const isApproved = status === EventStatus.Approved;
+      const isJoinable = isEventActiveAndJoinable(created);
+
+      return isApproved && isJoinable ? { ...created, isCreator: true } : null;
+    } catch {
+      return null;
+    } finally {
+      if (currentToken === token) {
+        activeMyEventRequest = null;
+      }
+      currentToken = null;
+    }
+  })();
+
+  activeMyEventRequest = request;
+  return request;
+}
+
 function isSameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 export default function StudentHome() {
@@ -61,23 +101,8 @@ export default function StudentHome() {
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
 
   const fetchMyEvent = useCallback(async () => {
-    try {
-      const response = await api.get("/events/active/me");
-      const created = unwrap<EventItem>(response);
-
-      if (!created?.id) {
-        setMyEvent(null);
-        return;
-      }
-
-      const status = effectiveEventStatus(created);
-      const isApproved = status === EventStatus.Approved;
-      const isJoinable = isEventActiveAndJoinable(created);
-
-      setMyEvent(isApproved && isJoinable ? { ...created, isCreator: true } : null);
-    } catch {
-      setMyEvent(null);
-    }
+    const result = await requestMyActiveEvent();
+    setMyEvent(result);
   }, []);
 
   const fetchEvents = useCallback(

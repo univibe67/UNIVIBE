@@ -10,6 +10,7 @@ export interface CurrentUser {
 }
 
 let user: CurrentUser | null = null;
+let loadPromise: Promise<CurrentUser | null> | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -17,16 +18,40 @@ function emit() {
 }
 
 export const currentUser = {
-  load: async () => {
-    try {
-      user = unwrap<CurrentUser>(await api.get("/users/profile/me")) ?? null;
-      emit();
-    } catch (error) {
-      console.error("Kullanıcı bilgisi alınamadı:", error);
+  load: (options?: { force?: boolean }): Promise<CurrentUser | null> => {
+    if (loadPromise && !options?.force) {
+      return loadPromise;
     }
+
+    const activeToken = Symbol("current-user-load");
+    let currentToken: symbol | null = activeToken;
+
+    const request = (async () => {
+      try {
+        user = unwrap<CurrentUser>(await api.get("/users/profile/me")) ?? null;
+        emit();
+        return user;
+      } catch (error) {
+        console.error("Kullanıcı bilgisi alınamadı:", error);
+        return user;
+      } finally {
+        if (currentToken === activeToken) {
+          loadPromise = null;
+        }
+        currentToken = null;
+      }
+    })();
+
+    loadPromise = request;
+    return request;
   },
   patch: (changes: Partial<CurrentUser>) => {
     user = user ? { ...user, ...changes } : changes;
+    emit();
+  },
+  clear: () => {
+    user = null;
+    loadPromise = null;
     emit();
   },
 };
